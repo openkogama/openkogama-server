@@ -26,7 +26,10 @@ public sealed class WorldObjectRPC(Session session) : IOperationHandler
         if (session.For(peer) is Player attacker
             && session.Players.FirstOrDefault(player => player.PlayAvatar == targetId) is { } victim && victim != attacker
             && interactions.Exists(interaction => interaction.Damage > 0f))
+        {
+            if (victim.Team == attacker.Team && session.Teams.Active.Count > 1) return;
             Plugins.PluginHost.Hit(session, victim, attacker);
+        }
 
         session.HitNpc(targetId, peer.Id, interactions);
 
