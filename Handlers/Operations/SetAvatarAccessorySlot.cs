@@ -16,8 +16,8 @@ public sealed class SetAvatarAccessorySlot(Session session) : IOperationHandler
         Player? owner = session.For(peer);
         bool modern = owner?.ModernAccessories == true;
         int assetId = Convert.ToInt32(request[(byte)(modern ? ParameterKey.StreamingAssetID : ParameterKey.StreamingAssetInventoryID)]);
-        float offset = request[(byte)ParameterKey.AvatarAccessoryOffset] is { } rawOffset ? Convert.ToSingle(rawOffset) : 0f;
-        float scale = request[(byte)ParameterKey.Scale] is { } rawScale ? Convert.ToSingle(rawScale) : 1f;
+        float offset = AntiCheat.AccessoryOffset(request[(byte)ParameterKey.AvatarAccessoryOffset] is { } rawOffset ? Convert.ToSingle(rawOffset) : 0f);
+        float scale = AntiCheat.AccessoryScale(request[(byte)ParameterKey.Scale] is { } rawScale ? Convert.ToSingle(rawScale) : 1f);
 
         StreamingAsset? asset = ClientContent.Streaming(peer, owner?.Build).Assets.Find(asset => asset.Id == assetId);
         if (asset is null)

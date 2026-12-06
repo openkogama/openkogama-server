@@ -117,7 +117,7 @@ public sealed class UpdateAvatarAccessoryScale(Session session) : IOperationHand
     {
         int bodyId = Convert.ToInt32(request[(byte)ParameterKey.AvatarID]);
         int slot = Accessories.ToLegacySlot(Convert.ToInt32(request[(byte)ParameterKey.AvatarAccessorySlot]));
-        float scale = Convert.ToSingle(request[(byte)ParameterKey.Scale]);
+        float scale = AntiCheat.AccessoryScale(Convert.ToSingle(request[(byte)ParameterKey.Scale]));
 
         Accessories.Change(session, bodyId, worn =>
         {

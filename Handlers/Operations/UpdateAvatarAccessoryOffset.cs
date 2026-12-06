@@ -16,7 +16,7 @@ public sealed class UpdateAvatarAccessoryOffset(Session session) : IOperationHan
         Player? owner = session.For(peer);
         int slot = Convert.ToInt32(request[(byte)ParameterKey.AvatarAccessorySlot]);
         if (owner?.ModernAccessories == true) slot = Accessories.ToLegacySlot(slot);
-        float offset = Convert.ToSingle(request[(byte)ParameterKey.AvatarAccessoryOffset]);
+        float offset = AntiCheat.AccessoryOffset(Convert.ToSingle(request[(byte)ParameterKey.AvatarAccessoryOffset]));
 
         Accessories.Change(session, bodyId, worn =>
         {

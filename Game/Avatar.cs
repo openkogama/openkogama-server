@@ -137,8 +137,8 @@ public static class Avatar
 
     public static void Dress(GameWorld world, int bodyId, int avatar)
     {
-        if (Storage.Stores.Profiles.AvatarParts(avatar) is { } parts) UseParts(world, bodyId, parts);
-        WearAccessories(world, bodyId, Storage.Stores.Profiles.Accessories(avatar));
+        if (AntiCheat.AvatarParts(Storage.Stores.Profiles.AvatarParts(avatar)) is { } parts) UseParts(world, bodyId, parts);
+        WearAccessories(world, bodyId, AntiCheat.WornAccessories(Storage.Stores.Profiles.Accessories(avatar)));
     }
 
     public static byte[] DefaultBody(int actor)

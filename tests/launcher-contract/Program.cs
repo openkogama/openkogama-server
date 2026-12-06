@@ -224,6 +224,16 @@ try
     AntiCheat.Crash = false;
     Check(AntiCheat.Text("<quad>") == "<quad>" && new ServerInfo().AntiCheatCrash, "antiCheatCrash is on by default and can be turned off");
     AntiCheat.Crash = true;
+    var armCubes = new List<byte>();
+    CubeModel.AppendAdded(armCubes, 0, 3, -2, 1);
+    CubeModel.AppendAdded(armCubes, 0, 300, -2, 1);
+    var arm = new CubeModel();
+    arm.Apply([.. armCubes]);
+    Check(AntiCheat.AvatarParts([new AvatarPart { Bone = "RArm", Scale = 50f, Cubes = Convert.ToBase64String(arm.ToBytes()) }])
+        is [{ Scale: 0.125f } kept] && CubeModel.FromBytes(kept.CubeData).Count == 1,
+        "an avatar part keeps the editor's cube size and only the cubes inside its editing box");
+    Check(AntiCheat.AccessoryScale(1000f) == 1.25f && AntiCheat.AccessoryScale(float.NaN) == 1f && AntiCheat.AccessoryOffset(-50f) == -0.8f,
+        "accessories stay within the editor's size and height sliders");
     var profiles = new SqliteProfileStore(new Database(accounts, writeAhead: false));
     int first = profiles.ForName("Nightus");
     Check(profiles.ForName("nightus") == first && profiles.ForName("Other") != first && profiles.Name(first) == "Nightus",
