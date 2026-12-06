@@ -88,15 +88,24 @@ public sealed class WebApi
         if (path.TrimEnd('/') == "/api/server")
         {
             int world = WorldOf(query);
+            string[] features = ServerInfo.FeaturesNow();
+            int udp = ServerInfo.PhotonPort;
+            if (request.Via is not null)
+            {
+                features = [.. features.Where(feature => feature != "tcp")];
+                int colon = request.Via.LastIndexOf(':');
+                if (colon > 0 && int.TryParse(request.Via.AsSpan(colon + 1), out int viaPort) && viaPort > 0)
+                    udp = viaPort;
+            }
             return ApiResponse.Json(JsonSerializer.Serialize(new {
                 title = ServerInfo.DisplayTitle,
                 thumbnail = Thumbnail(world) is not null ? "/api/server/thumbnail" + (world > 0 ? $"?world={world}" : "") : null,
                 clients = ServerInfo.Clients ?? [],
                 players = Players(),
-                udp = ServerInfo.PhotonPort,
+                udp,
                 @public = ServerInfo.Public,
                 url = ServerInfo.Address,
-                features = ServerInfo.FeaturesNow(),
+                features,
                 starting = !Ready.IsCompleted,
             }));
         }
@@ -424,7 +433,7 @@ public sealed class WebApi
         issued["reauthURL"] = $"{root}/session/reauth?token={token}";
         if (origin.Language is not null) issued["language"] = ClientLanguages.For(origin.Language, origin.Client);
         if (origin.WebSocket) issued["serverIP"] = "ws://" + issued["serverIP"]?.GetValue<string>();
-        else if (origin.Tcp && ServerInfo.TcpPort is int tcp && tcp != ServerInfo.PhotonPort && issued["serverIP"]?.GetValue<string>() is string address)
+        else if (origin.Via is null && origin.Tcp && ServerInfo.TcpPort is int tcp && tcp != ServerInfo.PhotonPort && issued["serverIP"]?.GetValue<string>() is string address)
             issued["serverIP"] = address[..(address.LastIndexOf(':') is int colon and > 0 ? colon : address.Length)] + ":" + tcp;
         foreach ((string key, object? value) in overrides ?? new Dictionary<string, object?>())
         {
