@@ -15,7 +15,7 @@ public static class InventoryApi
         {
             "/api/inventory" => ApiResponse.Json(JsonSerializer.Serialize(
                 Stores.Profiles.Items(profile).Select(item => new { id = item.Id, name = item.Name, category = item.Category }))),
-            "/api/inventory/model" => ModelFiles.Export(profile, id) is byte[] file
+            "/api/inventory/model" => (ModelFiles.Export(profile, id) ?? ExportItem(profile, id)) is byte[] file
                 ? new ApiResponse(200, "application/octet-stream", file)
                 : ApiResponse.NotFound,
             "/api/inventory/import" when post => Import(profile, request),
@@ -30,12 +30,20 @@ public static class InventoryApi
 
     static ApiResponse Import(int profile, ApiRequest request)
     {
+        if (ItemFiles.IsItem(request.Body))
+            return ItemFiles.Import(profile, request.Query["name"], request.Body) is Item imported
+                ? ApiResponse.Json(JsonSerializer.Serialize(new { id = imported.Id }))
+                : ApiResponse.Json("{}", 400);
+
         float? scale = Scale(request);
         if (scale is null && ModelFiles.NeedsScale(request.Body)) return ApiResponse.Json("""{"needsScale":true}""", 400);
         return ModelFiles.Import(profile, request.Query["name"], request.Body, scale) is Item item
             ? ApiResponse.Json(JsonSerializer.Serialize(new { id = item.Id }))
             : ApiResponse.Json("{}", 400);
     }
+
+    static byte[]? ExportItem(int profile, int id) =>
+        Stores.Profiles.Items(profile).Find(item => item.Id == id) is Item item ? ItemFiles.Export(item) : null;
 
     static float? Scale(ApiRequest request) =>
         float.TryParse(request.Query["scale"], NumberStyles.Float, CultureInfo.InvariantCulture, out float scale) ? scale : null;

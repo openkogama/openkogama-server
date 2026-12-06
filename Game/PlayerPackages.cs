@@ -80,7 +80,7 @@ public static class PlayerPackages
     {
         var inventory = new PackageInventory(
             [.. Stores.Profiles.Items(profile)
-                .Where(item => item.Category == ModelInventory.ModelCategory)
+                .Where(item => item.Category == ModelInventory.ModelCategory || ItemFiles.IsItem(item))
                 .Select(item => new PackageItem(item.Id, item.Name, item.Category, item.Data))],
             Stores.Profiles.Slots(profile));
         return JsonSerializer.Serialize(new PlayerPackage(null, AvatarFiles.Export(Stores.Profiles.ActiveAvatar(profile)), inventory), Options);
@@ -92,12 +92,12 @@ public static class PlayerPackages
         var brought = new Dictionary<int, int>();
         foreach (PackageItem item in (inventory.Items ?? []).Take(MaxItems))
         {
-            if (item.Category != ModelInventory.ModelCategory || brought.ContainsKey(item.Id) || Model(item.Data) is not byte[] bytes) continue;
+            if (brought.ContainsKey(item.Id) || Accepted(item, profile) is not (byte[] bytes, int category)) continue;
             string data = Convert.ToBase64String(bytes);
-            Item? same = owned.Find(mine => mine.Category == item.Category && mine.Data == data);
+            Item? same = owned.Find(mine => mine.Category == category && mine.Data == data);
             if (same is null)
             {
-                same = Inventories.Add(profile, Name(item.Name), item.Category, bytes, profile);
+                same = Inventories.Add(profile, Name(item.Name), category, bytes, profile);
                 owned.Add(same);
             }
             brought[item.Id] = same.Id;
@@ -128,6 +128,21 @@ public static class PlayerPackages
             return output.ToArray();
         }
         catch (InvalidDataException)
+        {
+            return null;
+        }
+    }
+
+    static (byte[] Data, int Category)? Accepted(PackageItem item, int profile)
+    {
+        if (item.Category == ModelInventory.ModelCategory) return Model(item.Data) is byte[] model ? (model, item.Category) : null;
+        if (item.Category is not (ItemFiles.PickupCategory or ItemFiles.BlueprintCategory) || item.Data is null || item.Data.Length > MaxItemBytes * 4 / 3 + 4)
+            return null;
+        try
+        {
+            return ItemFiles.Checked(Convert.FromBase64String(item.Data), profile);
+        }
+        catch (FormatException)
         {
             return null;
         }

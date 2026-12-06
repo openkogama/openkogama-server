@@ -18,7 +18,7 @@ public static class Inventories
     {
         Dictionary<int, int> slots = Stores.Profiles.Slots(profile);
         List<Item> builtIn = Items.ForClient(version).Items;
-        List<Item> all = [.. builtIn, .. Stores.Profiles.Items(profile)];
+        List<Item> all = [.. builtIn, .. Stores.Profiles.Items(profile).Where(item => !ItemFiles.IsItem(item) || Items.SupportedBy(item, version))];
         var taken = all.GroupBy(item => item.Category).ToDictionary(
             group => group.Key,
             group => group.Where(item => slots.ContainsKey(item.Id)).Select(item => slots[item.Id]).ToHashSet());

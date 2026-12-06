@@ -57,6 +57,8 @@ public static class Items
         }
     }
 
+    public static bool SupportedBy(Item item, string clientVersion) => Supports(item, ProtocolTable.For(clientVersion));
+
     static bool Supports(Item item, ProtocolTable client)
     {
         Snapshot snapshot;
