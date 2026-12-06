@@ -20,22 +20,23 @@ public sealed class AttachWorldObjectToSeat(Session session) : IOperationHandler
         byte seat = Convert.ToByte(request[(byte)ParameterKey.SeatID]);
         Player? player = session.For(peer);
 
-        if (player is null || !Seat(session, player, driverId, vehicleId, seat))
+        if (player is null || !Seat(session, player.Actor, driverId, vehicleId, seat))
         {
             Console.WriteLine($"peer {peer.Id}: cannot sit in {vehicleId}");
             peer.Send(new OperationResponse(request) { ReturnCode = -1 });
             return;
         }
 
+        session.Commandeer(vehicleId, player.Actor);
         peer.Send(new OperationResponse(request));
     }
 
-    public static bool Seat(Session session, Player player, int driverId, int vehicleId, byte seat)
+    public static bool Seat(Session session, int actor, int driverId, int vehicleId, byte seat)
     {
         List<WorldObject> parts = session.World.Subtree(vehicleId);
         if (!session.World.SetParent(driverId, vehicleId)) return false;
         foreach (WorldObject part in parts)
-            session.World.Modify(part.Id, obj => obj.Owner = player.Actor);
+            session.World.Modify(part.Id, obj => obj.Owner = actor);
         session.World.Modify(driverId, obj => obj.SetRuntime("seat", PackedType.Int32, (int)seat));
 
         PhotonDictionary seated = PhotonDictionary.Untyped();
@@ -47,7 +48,7 @@ public sealed class AttachWorldObjectToSeat(Session session) : IOperationHandler
             Parameters =
             {
                 [(byte)ParameterKey.WorldObjectIDs] = seated,
-                [(byte)ParameterKey.ActorNr] = player.Actor,
+                [(byte)ParameterKey.ActorNr] = actor,
                 [(byte)ParameterKey.SeatID] = seat,
             },
         };

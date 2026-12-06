@@ -28,6 +28,8 @@ public interface IPlayer : ICommandSender
     }
 
     bool Alive { get; }
+    Overhead Overhead { get; set; }
+    IWorldObject? Vehicle { get; }
     new bool IsAdmin { get; }
     Team Team { get; }
     AvatarItem Holding { get; }

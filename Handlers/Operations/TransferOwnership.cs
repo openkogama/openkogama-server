@@ -1,11 +1,18 @@
 using OpenKogama.Game;
 using OpenKogama.Kogama;
 using OpenKogama.Photon;
+using OpenKogama.World;
 
 namespace OpenKogama.Handlers.Operations;
 
 public sealed class TransferOwnership(Session session) : IOperationHandler
 {
+    const short Refused = -1;
+
+    static readonly ParameterKey[] PositionKeys = [ParameterKey.PosX, ParameterKey.PosY, ParameterKey.PosZ];
+    static readonly ParameterKey[] RotationKeys = [ParameterKey.RotX, ParameterKey.RotY, ParameterKey.RotZ, ParameterKey.RotW];
+    static readonly ParameterKey[] ScaleKeys = [ParameterKey.ScaleX, ParameterKey.ScaleY, ParameterKey.ScaleZ];
+
     public byte Code => (byte)OperationCode.TransferOwnership;
 
     public void Handle(PhotonPeer peer, OperationRequest request)
@@ -13,16 +20,29 @@ public sealed class TransferOwnership(Session session) : IOperationHandler
         int objectId = Convert.ToInt32(request[(byte)ParameterKey.WorldObjectID]);
         int owner = Convert.ToInt32(request[(byte)ParameterKey.OwnerActorNr]);
         bool finalize = Convert.ToBoolean(request[(byte)ParameterKey.FinalizeTransform]);
+        Player? sender = session.For(peer);
+        WorldObject? target = session.World.Find(objectId);
+
+        if (target is not null && owner != 0 && Plugins.PluginHost.ObjectChanging(session, sender, target, Api.ObjectChangeKind.Grab))
+        {
+            peer.Send(Response(request, objectId, owner, Refused));
+            return;
+        }
+
+        float[]? position = finalize ? Floats(request, PositionKeys) : null;
+        float[]? rotation = finalize ? Floats(request, RotationKeys) : null;
+        float[]? scale = finalize && request.Parameters.ContainsKey((byte)ParameterKey.ScaleX) ? Floats(request, ScaleKeys) : null;
+        bool kept = target is not null && finalize
+            && Plugins.PluginHost.ObjectChanging(session, sender, target, Api.ObjectChangeKind.Move, position, rotation, scale);
 
         bool found = session.World.Modify(objectId, obj =>
         {
             obj.Owner = owner;
-            if (!finalize) return;
+            if (position is null || rotation is null || kept) return;
 
-            obj.Position = Floats(request, ParameterKey.PosX, ParameterKey.PosY, ParameterKey.PosZ);
-            obj.Rotation = Floats(request, ParameterKey.RotX, ParameterKey.RotY, ParameterKey.RotZ, ParameterKey.RotW);
-            if (request.Parameters.ContainsKey((byte)ParameterKey.ScaleX))
-                obj.Scale = Floats(request, ParameterKey.ScaleX, ParameterKey.ScaleY, ParameterKey.ScaleZ);
+            obj.Position = position;
+            obj.Rotation = rotation;
+            if (scale is not null) obj.Scale = scale;
         });
 
         if (!found)
@@ -31,26 +51,47 @@ public sealed class TransferOwnership(Session session) : IOperationHandler
             return;
         }
 
-        if (finalize) session.World.MarkChanged();
+        if (finalize && !kept) session.World.MarkChanged();
 
         var evt = new EventData((byte)EventCode.TransferOwnership)
         {
-            Parameters = new Dictionary<byte, object?>(request.Parameters),
+            Parameters = kept ? Back(request, target!) : new Dictionary<byte, object?>(request.Parameters),
         };
         foreach (Player player in session.Players)
-            if (player.Peer != peer && player.InWorld)
+            if ((kept || player.Peer != peer) && player.InWorld)
                 player.Peer.Send(evt);
 
-        peer.Send(new OperationResponse(request)
-        {
-            Parameters =
-            {
-                [(byte)ParameterKey.WorldObjectID] = objectId,
-                [(byte)ParameterKey.OwnerActorNr] = owner,
-            },
-        });
+        peer.Send(Response(request, objectId, owner, 0));
+
+        if (finalize && !kept && target!.Type is not (WorldObjectType.Avatar or WorldObjectType.BuildModeAvatar or WorldObjectType.AvatarSpawnRoleCreator))
+            Plugins.PluginHost.Moved(session, target, sender);
     }
 
-    static float[] Floats(OperationRequest request, params ParameterKey[] keys) =>
+    static Dictionary<byte, object?> Back(OperationRequest request, WorldObject obj)
+    {
+        var parameters = new Dictionary<byte, object?>(request.Parameters);
+        Put(parameters, PositionKeys, obj.Position);
+        Put(parameters, RotationKeys, obj.Rotation);
+        if (parameters.ContainsKey((byte)ParameterKey.ScaleX)) Put(parameters, ScaleKeys, obj.Scale);
+        return parameters;
+    }
+
+    static void Put(Dictionary<byte, object?> parameters, ParameterKey[] keys, float[] values)
+    {
+        for (int i = 0; i < keys.Length; i++)
+            parameters[(byte)keys[i]] = values[i];
+    }
+
+    static OperationResponse Response(OperationRequest request, int objectId, int owner, short code) => new(request)
+    {
+        ReturnCode = code,
+        Parameters =
+        {
+            [(byte)ParameterKey.WorldObjectID] = objectId,
+            [(byte)ParameterKey.OwnerActorNr] = owner,
+        },
+    };
+
+    static float[] Floats(OperationRequest request, ParameterKey[] keys) =>
         [.. keys.Select(key => Convert.ToSingle(request[(byte)key]))];
 }

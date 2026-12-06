@@ -10,6 +10,7 @@ public interface IServer
     event Action<float>? Update;
     event Action<IPlayer, IPlayer>? PlayerKilled;
     event Action<IPlayer, IPlayer>? PlayerHit;
+    event Action<IPlayer, System.Numerics.Vector3, System.Numerics.Vector3>? PlayerFired;
     event Action<IPlayer, INpc>? PlayerKilledByNpc;
     event Action<IPlayer, INpc, float>? PlayerDamagedByNpc;
     event Action<IPlayer, IWorldObject>? ItemCollected;
@@ -19,6 +20,8 @@ public interface IServer
     event Action<IWorld, WorldLink, IPlayer?>? LinkAdded;
     event Action<IWorld, WorldLink, IPlayer?>? LinkRemoved;
     event Action<INpc, IPlayer?, float>? NpcDamaged;
+    event Action<IWorld, IWorldObject, IPlayer?, float>? VehicleDamaged;
+    event Action<IWorld, IWorldObject, IPlayer?>? VehicleDestroyed;
     event Action<INpc, IPlayer?>? NpcKilled;
     event Action<INpc, IWorldObject>? NpcPickedUp;
     event Action<IPlayer, Gesture>? PlayerGestured;
@@ -30,6 +33,7 @@ public interface IServer
     event Action<IWorld, IWorldObject, IPlayer?>? ObjectMoved;
     event Action<IWorld, ICubeModel, IPlayer?>? CubeSizeChanged;
     event Action<ThemeChange>? ThemeChanged;
+    event Action<ObjectChange>? ObjectChanged;
     event Action<IPlayer, string, string>? ScriptMessage;
     [Obsolete("Use PlayerGestured")]
     event Action<IPlayer, string>? Gesture;
@@ -43,6 +47,7 @@ public interface IServer
     IReadOnlyList<IWorld> Worlds { get; }
     IReadOnlyList<SavedWorld> SavedWorlds { get; }
     IWorld? Open(int worldId, WorldMode mode = WorldMode.Play);
+    void ForceAvatar(string name, AvatarSkin? skin);
 
     void Broadcast(string text, string? color = null);
     void Notify(string text, bool brief = false);

@@ -400,7 +400,7 @@ public sealed class Router2012
     void PublishPlanet(PhotonPeer peer, OperationRequest request)
     {
         if (session.For(peer) is not Player player || session.WorldId is not int world
-            || session.Play || session.OwnershipOf(player) != PlanetOwnership.Owner)
+            || session.Play || !Plugins.PluginHost.Admin(player))
         {
             Reply(peer, request, returnCode: -2);
             return;

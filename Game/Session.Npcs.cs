@@ -10,10 +10,14 @@ namespace OpenKogama.Game;
 public sealed partial class Session
 {
     const int NpcSendIntervalMs = 200;
+    const int NpcGapMs = NpcSendIntervalMs + Timing.TickMs;
     const int CollisionRefreshMs = 1000;
     const float SightStep = 8f;
     static readonly Vector3 SightRadius = new(0.1f);
-    const int FirstNpcActor = 10_000;
+    static readonly Vector3 RayRadius = new(0.02f);
+    const int HolsterState = 1;
+    const int UnholsterState = 2;
+    const int FirstNpcActor = Npc.FirstActor;
     const float MaxCatchUpSeconds = 0.25f;
     const int DeadToHiddenMs = 2500;
     const int LastAttackerMs = 4000;
@@ -28,6 +32,8 @@ public sealed partial class Session
     static readonly HashSet<KilledBy> SilentKills = [KilledBy.Environmental, KilledBy.Crushed, KilledBy.FallOffWorld, KilledBy.Impact];
 
     readonly List<Npc> _npcs = [];
+    readonly HashSet<int> _npcVehicles = [];
+    readonly HashSet<int> _ghosts = [];
     int _nextNpcActor = FirstNpcActor;
     CollisionWorld? _collision;
     long _collisionBuilt;
@@ -71,6 +77,11 @@ public sealed partial class Session
     {
         lock (_npcs)
             if (!_npcs.Remove(npc)) return false;
+        int[] owned;
+        lock (_npcVehicles) owned = [.. _npcVehicles];
+        foreach (int vehicle in owned)
+            if (World.Find(vehicle) is { } car && car.Owner == npc.Actor)
+                Hand(vehicle, 0);
         Colossus.Release(this, npc.AvatarId);
         World.RemoveTree(npc.AvatarId, _avatarPrototypes);
 
@@ -88,6 +99,39 @@ public sealed partial class Session
             player.Peer.Send(leave);
         }
         Console.WriteLine($"npc {npc.Actor}: {npc.Name} removed");
+        if (npc.Overhead != Api.Overhead.All) Overheads.Changed(this);
+        return true;
+    }
+
+    public int? Board(Npc npc, WorldObject target)
+    {
+        if (!npc.Alive || npc.Vehicle is not null) return null;
+        const byte driverSeat = 0;
+        int now = Players.FirstOrDefault()?.Peer.ServerTime ?? 0;
+        int? vehicle = Vehicles.Spawners.Contains(target.Type)
+            ? Handlers.Operations.SpawnVehicleWithDriver.Spawn(this, npc.Actor, npc.AvatarId, target, driverSeat, now)
+            : Vehicles.Types.Contains(target.Type) && Handlers.Operations.AttachWorldObjectToSeat.Seat(this, npc.Actor, npc.AvatarId, target.Id, driverSeat)
+                ? target.Id
+                : null;
+        if (vehicle is null) return null;
+        lock (_npcVehicles) _npcVehicles.Add(vehicle.Value);
+        npc.Vehicle = vehicle;
+        npc.Target = null;
+        npc.Puppet = false;
+        Console.WriteLine($"npc {npc.Actor}: {npc.Name} boarded vehicle {vehicle}");
+        return vehicle;
+    }
+
+    public bool Alight(Npc npc, Vector3 position, float? yaw = null)
+    {
+        if (npc.Vehicle is null) return false;
+        npc.Vehicle = null;
+        Handlers.Operations.DetachWorldObjectFromVehicle.Detach(this, npc.AvatarId);
+        npc.Position = [position.X, position.Y, position.Z];
+        if (yaw is float facing) npc.Yaw = facing;
+        npc.Target = null;
+        npc.Puppet = false;
+        npc.Teleported = true;
         return true;
     }
 
@@ -133,15 +177,46 @@ public sealed partial class Session
         return Collision(NpcClock()).Cast(origin, Vector3.Normalize(direction), new Vector3(MathF.Max(radius, 0.001f)), distance)?.Distance;
     }
 
+    public (Vector3 Point, Vector3 Normal, float Distance, int ObjectId, byte Material)? Raycast(Vector3 from, Vector3 to, IEnumerable<int>? ignore = null)
+    {
+        Vector3 path = to - from;
+        float distance = path.Length();
+        if (distance < 1e-4f) return null;
+        HashSet<int>? skip = ignore is null ? null : [.. ignore.SelectMany(id => World.Subtree(id)).Select(obj => obj.Id)];
+        CollisionWorld collision = Collision(Environment.TickCount64);
+        Vector3 direction = path / distance;
+        for (float start = 0f; start < distance; start += SightStep)
+            if (collision.Cast(from + direction * start, direction, RayRadius, MathF.Min(SightStep, distance - start), skip) is { } hit)
+                return (hit.Point, hit.Normal, start + hit.Distance, hit.ObjectId, hit.Material);
+        return null;
+    }
+
     CollisionWorld Collision(long now)
     {
-        if (_collision is null || now - _collisionBuilt >= CollisionRefreshMs)
+        CollisionWorld? collision = _collision;
+        if (collision is null || now - _collisionBuilt >= CollisionRefreshMs)
         {
-            _collision = CollisionWorld.Build(World);
+            HashSet<int>? ghosts;
+            lock (_ghosts) ghosts = _ghosts.Count == 0 ? null : [.. _ghosts];
+            collision = CollisionWorld.Build(World, ghosts);
+            _collision = collision;
             _collisionBuilt = now;
-            _worldBottom = MathF.Min(_worldBottom, _collision.Bottom);
+            _worldBottom = MathF.Min(_worldBottom, collision.Bottom);
         }
-        return _collision;
+        return collision;
+    }
+
+    public bool IsSolid(int id)
+    {
+        lock (_ghosts) return !_ghosts.Contains(id);
+    }
+
+    public bool SetSolid(int id, bool solid)
+    {
+        lock (_ghosts)
+            if (!(solid ? _ghosts.Remove(id) : _ghosts.Add(id))) return false;
+        _collision = null;
+        return true;
     }
 
     public void Introduce(Player player, Npc npc)
@@ -269,11 +344,18 @@ public sealed partial class Session
             npc.HeldItemChanged = false;
             var item = new Dictionary<object, object?> { ["type"] = npc.HeldItem ?? (int)AvatarItemType.Hand };
             if (npc.HeldItemData is { } data) item["itemData"] = data;
+            if (npc.HeldItem is int holding && holding != (int)AvatarItemType.Hand) item["updateItemState"] = npc.Holstered ? HolsterState : UnholsterState;
+            bool inHand = npc.HeldItem is int type && type != (int)AvatarItemType.Hand && !npc.Holstered;
             var held = new Dictionary<object, object?>
             {
                 ["currentItem"] = item,
-                ["hasHandEquippableItem"] = npc.HeldItem is int type && type != (int)AvatarItemType.Hand,
+                ["hasHandEquippableItem"] = inHand,
             };
+            if (!inHand)
+            {
+                held["pointRotationYaw"] = 0f;
+                held["pointRotationPitch"] = 0f;
+            }
             World.Modify(npc.AvatarId, obj => PackedData.Merge(obj.Runtime, held));
             foreach (Player player in audience) player.Peer.Send(RuntimeEvent(npc, held));
         }
@@ -360,7 +442,7 @@ public sealed partial class Session
                 npc.Resized.Add(player);
                 var resized = new Dictionary<object, object?> { ["modifiers"] = ModifiersOf(npc, resized: true) };
                 player.Peer.Send(RuntimeEvent(npc, AvatarModifiers.Without(player, resized) ?? resized));
-                player.Peer.Send(TransformEvent(npc, [.. npc.Position], TransformPackage.Teleport, player.Peer.ServerTime));
+                player.Peer.Send(TransformEvent(npc, [.. npc.Position], TransformPackage.Teleport, Timing.Stamp(player, NpcGapMs)));
             }
         }
     }
@@ -397,6 +479,96 @@ public sealed partial class Session
             [(byte)ParameterKey.ActorNr] = npc.Actor,
         },
     };
+
+    WorldObject? VehicleOf(int id)
+    {
+        for (WorldObject? at = World.Find(id); at is not null; at = World.Find(at.ParentId))
+        {
+            if (Vehicles.Types.Contains(at.Type)) return at;
+            if (at.ParentId == World.RootId || at.Id == World.RootId) return null;
+        }
+        return null;
+    }
+
+    public void Hand(int vehicleId, int owner)
+    {
+        foreach (WorldObject part in World.Subtree(vehicleId))
+            if (part.Type is not (WorldObjectType.Avatar or WorldObjectType.BuildModeAvatar))
+                World.Modify(part.Id, obj => obj.Owner = owner);
+        var evt = new EventData((byte)EventCode.TransferOwnership)
+        {
+            Parameters =
+            {
+                [(byte)ParameterKey.WorldObjectID] = vehicleId,
+                [(byte)ParameterKey.OwnerActorNr] = owner,
+                [(byte)ParameterKey.FinalizeTransform] = false,
+            },
+        };
+        foreach (Player player in Players)
+            if (player.InWorld) player.Peer.Send(evt);
+    }
+
+    public void Commandeer(int vehicleId, int actor)
+    {
+        bool npcs;
+        lock (_npcVehicles) npcs = _npcVehicles.Remove(vehicleId);
+        if (npcs) Hand(vehicleId, actor);
+    }
+
+    public void HitVehicle(int targetId, int shooterActor, List<Interaction> interactions)
+    {
+        if (VehicleOf(targetId) is not { } vehicle) return;
+        lock (_npcVehicles)
+            if (!_npcVehicles.Contains(vehicle.Id)) return;
+        float damage = interactions.Where(interaction => interaction.Damage > 0f).Sum(interaction => interaction.Damage);
+        if (!(damage > 0f) || Runtime(vehicle, "isDead") is true) return;
+
+        float health = Runtime(vehicle, "health") is float current ? current : MaxHealthOf(vehicle);
+        health = MathF.Max(0f, health - damage);
+        bool destroyed = health <= 0f;
+        var changes = new Dictionary<object, object?> { ["health"] = health };
+        if (destroyed) changes["isDead"] = true;
+        World.Modify(vehicle.Id, obj => PackedData.Merge(obj.Runtime, changes));
+        var evt = new EventData((byte)EventCode.UpdateWorldObjectRunTimeData)
+        {
+            Parameters =
+            {
+                [(byte)ParameterKey.WorldObjectID] = vehicle.Id,
+                [(byte)ParameterKey.WorldObjectRunTimeData] = changes,
+                [(byte)ParameterKey.ActorNr] = vehicle.Owner,
+            },
+        };
+        foreach (Player player in Players)
+            if (player.InWorld) player.Peer.Send(evt);
+
+        Player? shooter = PlayerOf(shooterActor);
+        Plugins.PluginHost.VehicleDamaged(this, vehicle, shooter, damage);
+        if (!destroyed) return;
+
+        long now = Environment.TickCount64;
+        foreach (Npc npc in Npcs.Where(npc => npc.Vehicle == vehicle.Id))
+        {
+            Alight(npc, ToVector(vehicle.Position) + Vector3.UnitY);
+            Damage(npc, npc.MaxHealth * 10f, shooterActor, KilledBy.Explosive, now);
+        }
+        Console.WriteLine($"vehicle {vehicle.Id} destroyed by actor {shooterActor}");
+        Plugins.PluginHost.VehicleDestroyed(this, vehicle, shooter);
+    }
+
+    static object? Runtime(WorldObject obj, string key) => obj.Runtime.Find(pair => pair.Key == key).Value;
+
+    static float MaxHealthOf(WorldObject vehicle)
+    {
+        const float fallback = 100f;
+        foreach (var (key, _, value) in vehicle.Data)
+        {
+            if (key == "overrideHealth" && value is float own) return own;
+            if (key == "BlueprintData" && value is List<(string Key, PackedType Type, object Value)> blueprint
+                && blueprint.Find(pair => pair.Key == "overrideHealth").Value is float health)
+                return health;
+        }
+        return fallback;
+    }
 
     public Npc? NpcByAvatar(int avatarId)
     {
@@ -543,8 +715,9 @@ public sealed partial class Session
 
     void Damage(Npc npc, float amount, int actor, KilledBy killedBy, long now, Vector3 impulse = default)
     {
-        if (!npc.Alive || !(amount > 0f) || npc.Packages.Has(ModifierEffect.Invulnerable)) return;
-        amount *= npc.Packages.Apply(ModifierEffect.DamageMultiplier, 1f);
+        if (!npc.Alive || npc.Packages.Has(ModifierEffect.Invulnerable)) return;
+        amount *= npc.DamageScale * npc.Packages.Apply(ModifierEffect.DamageMultiplier, 1f);
+        if (!(amount > 0f)) return;
         float before = npc.Health;
         npc.Health = Math.Clamp(before - amount, 0f, npc.MaxHealth);
         npc.HealthChanged = true;
@@ -684,6 +857,20 @@ public sealed partial class Session
         motor.World = collision;
         motor.WalkSpeed = npc.Speed;
         motor.Scale = npc.Size;
+        if (npc.Vehicle is int vehicle)
+        {
+            if (World.Find(vehicle) is { } car)
+            {
+                npc.Position = [.. car.Position];
+                motor.Teleport(ToVector(npc.Position));
+                npc.Accumulator = 0f;
+                npc.LastStep = now;
+                npc.Animation = npc.Alive ? "Idle" : "Dead";
+                return;
+            }
+            npc.Vehicle = null;
+            npc.Teleported = true;
+        }
         if (npc.Teleported) motor.Teleport(ToVector(npc.Position));
 
         if (npc.Puppet)
@@ -733,29 +920,30 @@ public sealed partial class Session
     void SendNpc(Npc npc, long now)
     {
         npc.LastSend = now;
-        bool moved = npc.SentPosition is not { } last || !last.SequenceEqual(npc.Position) || npc.SentYaw != npc.Yaw;
+        bool seated = npc.Vehicle is not null;
+        bool moved = !seated && (npc.SentPosition is not { } last || !last.SequenceEqual(npc.Position) || npc.SentYaw != npc.Yaw);
         string animation = npc.Animation;
         bool animate = animation != npc.SentAnimation;
         bool state = npc.StateChanged || npc.Packages.Changed;
-        if (!moved && npc.StopSent && !animate && !state) return;
+        if (!moved && (npc.StopSent || seated) && !animate && !state) return;
 
         float[] position = [.. npc.Position];
         float[] rotation = npc.Rotation;
-        World.Modify(npc.AvatarId, obj =>
-        {
-            obj.Position = position;
-            obj.Rotation = rotation;
-        });
+        if (!seated)
+            World.Modify(npc.AvatarId, obj =>
+            {
+                obj.Position = position;
+                obj.Rotation = rotation;
+            });
 
         Player[] audience = [.. Players.Where(player => player.InWorld && player.Saw(npc.Actor))];
         int time = audience.Length > 0 ? audience[0].Peer.ServerTime : 0;
 
-        if (moved || !npc.StopSent)
+        if (!seated && (moved || !npc.StopSent))
         {
             TransformPackage type = npc.Teleported ? TransformPackage.Teleport : moved ? TransformPackage.Interpolate : TransformPackage.Stop;
-            EventData transform = TransformEvent(npc, position, type, time);
             foreach (Player player in audience.Where(player => Placed(npc, player)))
-                player.Peer.Send(transform, reliable: type != TransformPackage.Interpolate);
+                player.Peer.Send(TransformEvent(npc, position, type, Timing.Stamp(player, NpcGapMs)), reliable: type != TransformPackage.Interpolate);
             npc.StopSent = !moved;
             npc.SentPosition = position;
             npc.SentYaw = npc.Yaw;
@@ -786,7 +974,13 @@ public sealed partial class Session
             foreach (Player player in audience)
             {
                 bool big = resized is not null && npc.Resized.Contains(player);
-                player.Peer.Send(AvatarModifiers.Without(player, big ? resized! : changes) is { } known ? RuntimeEvent(npc, known) : big ? resizedRuntime! : runtime);
+                Dictionary<object, object?>? known = AvatarModifiers.Without(player, big ? resized! : changes);
+                if (animate)
+                    known = new Dictionary<object, object?>(known ?? (big ? resized! : changes))
+                    {
+                        ["animation"] = new Dictionary<object, object?> { ["state"] = animation, ["timeStamp"] = Timing.Stamp(player, NpcGapMs) },
+                    };
+                player.Peer.Send(known is not null ? RuntimeEvent(npc, known) : big ? resizedRuntime! : runtime);
             }
         npc.SentAnimation = animation;
     }

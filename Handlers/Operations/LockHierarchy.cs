@@ -13,8 +13,24 @@ public sealed class LockHierarchy(Session session) : IOperationHandler
     {
         int id = Convert.ToInt32(request[(byte)ParameterKey.WorldObjectID]);
         bool locked = (bool)request[(byte)ParameterKey.Lock]!;
-        int actor = session.For(peer)?.Actor ?? 0;
+        Player? sender = session.For(peer);
+        int actor = sender?.Actor ?? 0;
         int? owner = locked ? actor : null;
+
+        if (locked && session.World.Find(id) is WorldObject grabbed
+            && Plugins.PluginHost.ObjectChanging(session, sender, grabbed, Api.ObjectChangeKind.Grab))
+        {
+            peer.Send(new OperationResponse(request)
+            {
+                ReturnCode = -1,
+                Parameters =
+                {
+                    [(byte)ParameterKey.WorldObjectID] = id,
+                    [(byte)ParameterKey.Lock] = locked,
+                },
+            });
+            return;
+        }
 
         List<WorldObject> targets = [.. session.World.Subtree(id).Where(obj => obj.Id == id || obj.ParentId == id)];
         foreach (WorldObject target in targets)

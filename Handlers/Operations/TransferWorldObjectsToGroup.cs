@@ -12,6 +12,18 @@ public sealed class TransferWorldObjectsToGroup(Session session) : IOperationHan
     {
         int groupId = Convert.ToInt32(request[(byte)ParameterKey.WorldObjectID]);
         int[] ids = (int[])request[(byte)ParameterKey.WorldObjectIDs]!;
+        Player? sender = session.For(peer);
+
+        if (ids.Any(id => session.World.Find(id) is { } child
+            && Plugins.PluginHost.ObjectChanging(session, sender, child, Api.ObjectChangeKind.Group, group: groupId)))
+        {
+            peer.Send(new OperationResponse(request)
+            {
+                ReturnCode = -1,
+                Parameters = { [(byte)ParameterKey.WorldObjectID] = groupId },
+            });
+            return;
+        }
 
         bool moved = ids.All(id => session.World.Reparent(id, groupId));
         session.World.MarkChanged();

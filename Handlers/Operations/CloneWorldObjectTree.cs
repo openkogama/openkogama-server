@@ -22,6 +22,16 @@ public sealed class CloneWorldObjectTree(Session session) : IOperationHandler
             Console.WriteLine($"peer {peer.Id}: cannot clone object {objectId}");
             return;
         }
+        Player? sender = session.For(peer);
+        if (Plugins.PluginHost.ObjectChanging(session, sender, original, Api.ObjectChangeKind.Clone))
+        {
+            peer.Send(new OperationResponse(request)
+            {
+                ReturnCode = -1,
+                Parameters = { [(byte)ParameterKey.WorldObjectID] = objectId },
+            });
+            return;
+        }
 
         WorldObject clone = session.World.CloneTree(objectId, out int firstLinkId, out int firstObjectLinkId)!;
         if (!toRoot) session.World.Modify(clone.Id, obj => obj.ParentId = original.ParentId);
@@ -38,7 +48,7 @@ public sealed class CloneWorldObjectTree(Session session) : IOperationHandler
                 [(byte)ParameterKey.LinkID] = firstLinkId,
                 [(byte)ParameterKey.ObjectLinkID] = firstObjectLinkId,
                 [(byte)ParameterKey.CloneToRootGroup] = toRoot,
-                [(byte)ParameterKey.PreviewProfileOwnerID] = asPreview ? session.For(peer)?.ProfileId ?? 0 : 0,
+                [(byte)ParameterKey.PreviewProfileOwnerID] = asPreview ? sender?.ProfileId ?? 0 : 0,
             },
         };
         Snapshot cloned = session.World.SubtreeSnapshot(clone.Id);
@@ -52,5 +62,6 @@ public sealed class CloneWorldObjectTree(Session session) : IOperationHandler
         });
 
         Console.WriteLine($"peer {peer.Id}: cloned {objectId} as {clone.Id}");
+        if (session.World.Find(clone.Id) is WorldObject added) Plugins.PluginHost.Added(session, added, sender);
     }
 }

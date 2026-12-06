@@ -49,6 +49,7 @@ The server reads its program files from `app` and keeps everything else in the f
 | `publicUrl` | The HTTPS address players use. |
 | `joinWorld` | Id of the world players join. Leave it out to use the world played last. |
 | `clients` | Versions you accept, exact like `"3.5.20"` or ranges like `"1.25.12.280-1.32.10.547"`. Leave it out to accept all. |
+| `modes` | `["build"]` stops plugins from opening a play copy of a world next to the one being built, which would keep a second copy of a big world in memory. Leave it out to allow both. |
 | `mixedClients` | `true` puts every version into the same world. Checked with builds from 2012 to 3.5 playing together. |
 | `keepPlayChanges` | `true` keeps the cubes, vehicles and other changes players make, after they leave and after restarts. |
 | `joinMode` | `"build"` puts everyone who joins straight into the editor of the join world, and their changes are saved into the world itself. The default is `"play"`. |
@@ -61,7 +62,7 @@ The server reads its program files from `app` and keeps everything else in the f
 | `antiCheatSpam` | `true` by default: a player can send at most 8 chat messages in 5 seconds and 40 terrain events in 2 seconds, and take at most 4 vehicles from vehicle spawners in 30 seconds. A world remembers up to 100,000 terrain events for players who join later, the ones past that still reach everyone already in it. |
 | `antiCheatSpoof` | `true` by default: nobody can write in chat as another player or report someone else's death. |
 | `antiCheatBuild` | `true` by default: in a play session nobody can do what only the editor does, like placing, removing, linking or changing objects, and players move and change only their own avatar and vehicles. Only a player's own avatar gets into a vehicle, out of one or a new one from a vehicle spawner, only real vehicles can be sat in, and 2012 clients register nothing but their avatar. In every session the cube gun builds only with the materials of the map's cube guns, and only destructible materials can be destroyed. |
-| `admins` | IP addresses of admins. Admins may type `!reload` to load changed plugins without a restart and get the game's own admin tools on the player list, where they can kick or ban other players. Bans are kept in `bans.json` in the data folder. Players on the server's own machine are always admins. |
+| `admins` | IP addresses of admins. Admins may type `!reload` to load changed plugins without a restart and get the game's own admin tools on the player list, where they can kick or ban other players. Only admins can take a player's build rights away or publish a world. Bans are kept in `bans.json` in the data folder. Players on the server's own machine are always admins. |
 | `httpPort`, `photonPort` | Ports for HTTP and the game, 8080 and 5055 by default. Change them to run a second server on the same machine; the 2012 build always connects to 5055. The game port takes UDP and, on the same number, TCP and WebSocket connections. |
 | `tcpPort` | An extra TCP port for the game, for networks that only let some ports through. Players who need TCP are sent there instead of `photonPort`. |
 

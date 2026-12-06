@@ -84,7 +84,7 @@ catch (SocketException error)
     return PortBusy;
 }
 bool mixedClients = args.Contains("--mixed-clients") || serverInfo.MixedClients;
-var host = new SessionHost(server, mixedClients) { EntryWorld = serverInfo.EntryWorld, Allows = serverInfo.Allows };
+var host = new SessionHost(server, mixedClients) { EntryWorld = serverInfo.EntryWorld, Allows = serverInfo.Allows, Offers = serverInfo.Offers };
 Player.ActorName = actor => host.Sessions().SelectMany(session => session.Players).FirstOrDefault(player => player.Actor == actor)?.Username;
 PluginHost.Admins = [.. (serverInfo.Admins ?? []).Select(Access.Entry).OfType<string>()];
 PluginHost.Rules = serverInfo.DisplayRules;

@@ -13,6 +13,17 @@ public sealed class RequestWoUniquePrototype(Session session) : IOperationHandle
     {
         int objectId = Convert.ToInt32(request[(byte)ParameterKey.WorldObjectID]);
 
+        if (session.World.Find(objectId) is WorldObject target
+            && Plugins.PluginHost.ObjectChanging(session, session.For(peer), target, Api.ObjectChangeKind.MakeUnique))
+        {
+            peer.Send(new OperationResponse(request)
+            {
+                ReturnCode = -1,
+                Parameters = { [(byte)ParameterKey.WorldObjectID] = objectId },
+            });
+            return;
+        }
+
         Prototype? unique = session.World.MakeUniquePrototype(objectId);
         if (unique is null)
         {

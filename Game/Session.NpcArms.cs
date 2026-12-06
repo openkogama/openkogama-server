@@ -205,7 +205,7 @@ public sealed partial class Session
             Parameters =
             {
                 [(byte)ParameterKey.ActorNr] = attackerActor,
-                [(byte)ParameterKey.WorldObjectID] = victim.PlayAvatar,
+                [(byte)ParameterKey.WorldObjectID] = VehicleOf(World.Find(victim.PlayAvatar)?.ParentId ?? -1)?.Id ?? victim.PlayAvatar,
                 [(byte)ParameterKey.WorldObjectRPCData] = new Dictionary<object, object?> { [(byte)0] = hit.ToBytes(victim.Build) },
             },
         });

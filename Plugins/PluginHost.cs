@@ -1,4 +1,5 @@
 using System.Net;
+using System.Numerics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
@@ -25,6 +26,7 @@ public static partial class PluginHost
     static string _folder = "plugins";
     static readonly ConditionalWeakTable<Player, PluginPlayer> Players = new();
     static readonly ConditionalWeakTable<Session, PluginWorld> Worlds = new();
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, AvatarSkin> Forced = new(StringComparer.OrdinalIgnoreCase);
     static readonly HashSet<Player> Present = [];
     static Func<IReadOnlyList<Session>> _sessions = () => [];
     static Func<int, bool, Session?> _open = (_, _) => null;
@@ -80,8 +82,11 @@ public static partial class PluginHost
         lock (Files) Files.Add(new(Path.GetFileName(path), plugins, error));
     }
 
+    public static AvatarSkin? ForcedAvatar(string? name) => name is not null && Forced.TryGetValue(name, out AvatarSkin? skin) ? skin : null;
+
     static void UnloadPlugins()
     {
+        Forced.Clear();
         foreach (IPlugin plugin in Loaded)
         {
             try
@@ -160,6 +165,12 @@ public static partial class PluginHost
 
     internal static PluginWorld WorldOf(Session session) => Worlds.GetValue(session, _ => new PluginWorld(session));
 
+    public static void Detach(Session session)
+    {
+        if (Worlds.TryGetValue(session, out PluginWorld? world))
+            world.Detach();
+    }
+
     internal static IReadOnlyList<Session> Sessions => _sessions();
 
     public static void Joined(Session session, Player player)
@@ -221,6 +232,9 @@ public static partial class PluginHost
     public static void Hit(Session session, Player victim, Player attacker) =>
         Server.OnHit(PlayerOf(session, victim), PlayerOf(session, attacker));
 
+    public static void Fired(Session session, Player shooter, Vector3 origin, Vector3 direction) =>
+        Server.OnFired(PlayerOf(session, shooter), origin, direction);
+
     public static bool WatchesCubes => Server.WatchesCubes;
 
     public static bool CubesChanged(Session session, Player player, Prototype prototype, List<CubeChange> changes)
@@ -238,6 +252,26 @@ public static partial class PluginHost
         var change = new ThemeChange(PlayerOf(session, player), WorldOf(session), theme is null ? null : PluginThemes.Of(theme),
             settings is null ? null : ThemeSettingsMap.ToSettings(settings));
         Server.OnThemeChanged(change);
+        return change.Cancel;
+    }
+
+    public static bool ObjectChanging(Session session, Player? player, WorldObject obj, ObjectChangeKind kind,
+        float[]? position = null, float[]? rotation = null, float[]? scale = null, float? cubeSize = null, int? group = null,
+        Dictionary<object, object?>? data = null)
+    {
+        if (player is null || !Server.WatchesObjects || obj.Type is WorldObjectType.Avatar or WorldObjectType.BuildModeAvatar
+            || player.Owns(obj.Id) || player.ExtraRole(obj.Id))
+            return false;
+        var change = new ObjectChange(PlayerOf(session, player), WorldOf(session), kind, new PluginObject(obj))
+        {
+            Position = position is [float x, float y, float z] ? new Vector3(x, y, z) : null,
+            Rotation = rotation is [float rx, float ry, float rz, float rw] ? new Quaternion(rx, ry, rz, rw) : null,
+            Scale = scale is [float sx, float sy, float sz] ? new Vector3(sx, sy, sz) : null,
+            CubeSize = cubeSize,
+            Group = group,
+            Data = data?.ToDictionary(pair => pair.Key.ToString() ?? "", pair => pair.Value),
+        };
+        Server.OnObjectChanged(change);
         return change.Cancel;
     }
 
@@ -283,6 +317,11 @@ public static partial class PluginHost
 
     public static void NpcPickedUp(Session session, Npc npc, WorldObject pickup) =>
         Server.OnNpcPickedUp(new PluginNpc(session, npc), new PluginObject(pickup));
+    public static void VehicleDamaged(Session session, WorldObject vehicle, Player? by, float amount) =>
+        Server.OnVehicleDamaged(WorldOf(session), new PluginObject(vehicle), by is null ? null : PlayerOf(session, by), amount);
+
+    public static void VehicleDestroyed(Session session, WorldObject vehicle, Player? by) =>
+        Server.OnVehicleDestroyed(WorldOf(session), new PluginObject(vehicle), by is null ? null : PlayerOf(session, by));
 
     public static void Added(Session session, WorldObject obj, Player? by) =>
         Server.OnAdded(WorldOf(session), new PluginObject(obj), by is null ? null : PlayerOf(session, by));
@@ -330,6 +369,7 @@ public static partial class PluginHost
         public event Action<float>? Update;
         public event Action<IPlayer, IPlayer>? PlayerKilled;
         public event Action<IPlayer, IPlayer>? PlayerHit;
+        public event Action<IPlayer, Vector3, Vector3>? PlayerFired;
         public event Action<IPlayer, INpc>? PlayerKilledByNpc;
         public event Action<IPlayer, INpc, float>? PlayerDamagedByNpc;
         public event Action<IPlayer, IWorldObject>? ItemCollected;
@@ -341,6 +381,8 @@ public static partial class PluginHost
         public event Action<INpc, IPlayer?, float>? NpcDamaged;
         public event Action<INpc, IPlayer?>? NpcKilled;
         public event Action<INpc, IWorldObject>? NpcPickedUp;
+        public event Action<IWorld, IWorldObject, IPlayer?, float>? VehicleDamaged;
+        public event Action<IWorld, IWorldObject, IPlayer?>? VehicleDestroyed;
         public event Action<IPlayer, Gesture>? PlayerGestured;
         public event Action<IPlayer, AvatarAnimation>? PlayerAnimated;
         public event Action<IPlayer, AvatarItem>? PlayerSwitchedItem;
@@ -350,6 +392,7 @@ public static partial class PluginHost
         public event Action<IWorld, IWorldObject, IPlayer?>? ObjectMoved;
         public event Action<IWorld, ICubeModel, IPlayer?>? CubeSizeChanged;
         public event Action<ThemeChange>? ThemeChanged;
+        public event Action<ObjectChange>? ObjectChanged;
         public event Action<IPlayer, string, string>? ScriptMessage;
         public event Action<IPlayer, string>? Gesture;
         public event Action<IPlayer, string>? Animation;
@@ -368,6 +411,13 @@ public static partial class PluginHost
         public IReadOnlyList<IWorld> Worlds => [.. Sessions.Select(WorldOf)];
 
         public IReadOnlyList<SavedWorld> SavedWorlds => [.. Stores.Worlds.List().Select(world => new SavedWorld(world.Id, world.Name))];
+
+        public void ForceAvatar(string name, AvatarSkin? skin)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return;
+            if (skin is null) Forced.TryRemove(name.Trim(), out _);
+            else Forced[name.Trim()] = skin;
+        }
 
         public IWorld? Open(int worldId, WorldMode mode = WorldMode.Play) =>
             mode != WorldMode.AvatarEditor && _open(worldId, mode == WorldMode.Play) is Session session ? WorldOf(session) : null;
@@ -462,6 +512,12 @@ public static partial class PluginHost
                 Guard(() => handler(victim, attacker));
         }
 
+        public void OnFired(IPlayer shooter, Vector3 origin, Vector3 direction)
+        {
+            foreach (Action<IPlayer, Vector3, Vector3> handler in Handlers(PlayerFired))
+                Guard(() => handler(shooter, origin, direction));
+        }
+
         public void OnKilledByNpc(IPlayer victim, INpc killer)
         {
             foreach (Action<IPlayer, INpc> handler in Handlers(PlayerKilledByNpc))
@@ -493,6 +549,14 @@ public static partial class PluginHost
         public void OnThemeChanged(ThemeChange change)
         {
             foreach (Action<ThemeChange> handler in Handlers(ThemeChanged))
+                Guard(() => handler(change));
+        }
+
+        public bool WatchesObjects => ObjectChanged is not null;
+
+        public void OnObjectChanged(ObjectChange change)
+        {
+            foreach (Action<ObjectChange> handler in Handlers(ObjectChanged))
                 Guard(() => handler(change));
         }
 
@@ -538,6 +602,18 @@ public static partial class PluginHost
         {
             foreach (Action<IWorld, WorldLink, IPlayer?> handler in Handlers(LinkRemoved))
                 Guard(() => handler(world, link, by));
+        }
+
+        public void OnVehicleDamaged(IWorld world, IWorldObject vehicle, IPlayer? by, float amount)
+        {
+            foreach (Action<IWorld, IWorldObject, IPlayer?, float> handler in Handlers(VehicleDamaged))
+                Guard(() => handler(world, vehicle, by, amount));
+        }
+
+        public void OnVehicleDestroyed(IWorld world, IWorldObject vehicle, IPlayer? by)
+        {
+            foreach (Action<IWorld, IWorldObject, IPlayer?> handler in Handlers(VehicleDestroyed))
+                Guard(() => handler(world, vehicle, by));
         }
 
         public void OnNpcDamaged(INpc npc, IPlayer? by, float amount)

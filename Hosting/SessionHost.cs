@@ -16,11 +16,13 @@ public sealed class SessionHost(PhotonServer server, bool mixedClients)
 {
     public Func<int> EntryWorld { get; init; } = () => 0;
     public Func<string, bool> Allows { get; init; } = _ => true;
+    public Func<string, bool> Offers { get; init; } = _ => true;
     sealed record Entry(Session Session, OperationRouter? Router, bool Editor, string Client = "") { public Router2012? Classic { get; set; } }
 
     readonly object _sync = new();
     readonly Dictionary<(int Id, bool Play, string Client), Entry> _worlds = [];
     readonly Dictionary<PhotonPeer, Entry> _peers = [];
+    readonly HashSet<Entry> _kept = [];
 
     public void Handle(PhotonPeer peer, OperationRequest request)
     {
@@ -232,6 +234,7 @@ public sealed class SessionHost(PhotonServer server, bool mixedClients)
                 open.Session.Held = true;
                 return open.Session;
             }
+            if (play && !Offers("play")) return null;
             if (!play && EditLocked(id)) return null;
             if (Session.Open(id, play) is not { } session) return null;
             session.Held = true;
@@ -254,8 +257,19 @@ public sealed class SessionHost(PhotonServer server, bool mixedClients)
         Session session = entry.Session;
         if (session.Players.Count > 0 || session.Held || session.WorldId is not int id) return;
 
-        session.SaveIfChanged(force: true);
-        lock (_sync) _worlds.Remove((id, session.Play, entry.Client));
+        if (!session.SaveIfChanged(force: true))
+        {
+            bool first;
+            lock (_sync) first = _kept.Add(entry);
+            if (first) Console.WriteLine($"world {id} {(session.Play ? "play" : "edit")} stays open, its changes are not saved yet");
+            return;
+        }
+        lock (_sync)
+        {
+            _worlds.Remove((id, session.Play, entry.Client));
+            _kept.Remove(entry);
+        }
+        Plugins.PluginHost.Detach(session);
         Console.WriteLine($"world {id} {(session.Play ? "play" : "edit")} closed");
     }
 
@@ -321,7 +335,7 @@ public sealed class SessionHost(PhotonServer server, bool mixedClients)
     public byte[]? ExportWorld(int id)
     {
         foreach (Session session in Worlds())
-            if (session.WorldId == id) session.SaveIfChanged();
+            if (session.WorldId == id) session.SaveIfChanged(force: true);
 
         if (Stores.Worlds.World(id) is not { } stored) return null;
         var meta = new JsonObject
@@ -337,6 +351,9 @@ public sealed class SessionHost(PhotonServer server, bool mixedClients)
     {
         foreach (Session session in Worlds())
             session.SaveIfChanged(force);
+        List<Entry> kept;
+        lock (_sync) kept = [.. _kept];
+        foreach (Entry entry in kept) Close(entry);
     }
 
     public void Tick()

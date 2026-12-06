@@ -65,6 +65,31 @@ public sealed class SqliteWorldStore(Database database) : IWorldStore
         command.ExecuteNonQuery();
     }
 
+    public void SaveWorld(int id, string name, int owner, World.BytePackerWriter data)
+    {
+        using SqliteConnection connection = database.Open();
+        using SqliteTransaction transaction = connection.BeginTransaction();
+        using (SqliteCommand command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText = """
+                INSERT INTO worlds (id, name, owner, saved_at, data)
+                VALUES ($id, $name, $owner, $savedAt, zeroblob($length))
+                ON CONFLICT (id) DO UPDATE SET
+                    saved_at = excluded.saved_at, data = excluded.data
+                """;
+            command.Parameters.AddWithValue("$id", id);
+            command.Parameters.AddWithValue("$name", name);
+            command.Parameters.AddWithValue("$owner", owner);
+            command.Parameters.AddWithValue("$savedAt", DateTime.UtcNow.ToString("O"));
+            command.Parameters.AddWithValue("$length", data.Length);
+            command.ExecuteNonQuery();
+        }
+        using (var blob = new SqliteBlob(connection, "worlds", "data", id))
+            data.WriteTo(blob);
+        transaction.Commit();
+    }
+
     public byte[]? Published(int id)
     {
         using SqliteConnection connection = database.Open();

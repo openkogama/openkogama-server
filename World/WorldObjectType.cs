@@ -58,6 +58,7 @@ public enum WorldObjectType
     BuildModeAvatar = 133,
     AvatarSpawnRoleCreator = 134,
     GameBoosterDataObject = 135,
+    ModelTransparency = 136,
     CameraSettings = 145,
     GravityCube = 146,
     GodzillaTrigger = 147,

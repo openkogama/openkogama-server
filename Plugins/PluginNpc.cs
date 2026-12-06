@@ -151,6 +151,42 @@ sealed class PluginNpc(Session session, Npc npc) : INpc
         }
     }
 
+    public float DamageScale
+    {
+        get => npc.DamageScale;
+        set => npc.DamageScale = float.IsFinite(value) ? Math.Max(0f, value) : 1f;
+    }
+
+    public Overhead Overhead
+    {
+        get => npc.Overhead;
+        set
+        {
+            Overhead shown = value & Overhead.All;
+            if (npc.Overhead == shown) return;
+            npc.Overhead = shown;
+            Overheads.Changed(session);
+        }
+    }
+
+    public IWorldObject? Vehicle => npc.Vehicle is int id ? World.Find(id) : null;
+
+    public bool Holstered
+    {
+        get => npc.Holstered;
+        set
+        {
+            if (npc.Holstered == value) return;
+            npc.Holstered = value;
+            npc.HeldItemChanged = true;
+        }
+    }
+
+    public IWorldObject? EnterVehicle(IWorldObject vehicle) =>
+        session.World.Find(vehicle.Id) is { } target && session.Board(npc, target) is int id ? World.Find(id) : null;
+
+    public bool ExitVehicle(Vector3 position, float? yaw = null) => session.Alight(npc, position, yaw);
+
     public void WalkTo(Vector3 target)
     {
         npc.Puppet = false;

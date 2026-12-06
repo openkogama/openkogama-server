@@ -16,6 +16,16 @@ public sealed partial class Session
     readonly int[] _avatarPrototypes;
     readonly int? _worldId;
     long _playSavedAt = Environment.TickCount64;
+    const int SaveCostShare = 10;
+    const long QuietBeforeSave = 10_000;
+    const long LongestUnsaved = 60_000;
+    long _editSavedAt;
+    long _editSaveCost;
+    const long WarnEveryMs = 60_000;
+    const string WarnColor = "#FF6B6B";
+    const string SavedColor = "#7BD88F";
+    long _warnedAt = -WarnEveryMs;
+    bool _saveFailing;
 
     public Session(GameWorld world, int? worldId, string name = "", bool play = false)
     {
@@ -235,41 +245,68 @@ public sealed partial class Session
     public List<int> Bodies { get; } = [];
     public Dictionary<int, int> BodyAvatars { get; } = [];
 
-    public void SaveIfChanged(bool force = false)
+    public bool SaveIfChanged(bool force = false)
     {
-        if (_worldId is not int id) return;
+        if (_worldId is not int id) return true;
         if (Play)
         {
-            if (!KeepPlayChanges || !Primary || !force && Environment.TickCount64 - _playSavedAt < PlaySaveInterval) return;
+            if (!KeepPlayChanges || !Primary || !force && Environment.TickCount64 - _playSavedAt < PlaySaveInterval) return true;
             _playSavedAt = Environment.TickCount64;
         }
-        if (!World.TakeChanged()) return;
+        else if (!force && !DueForSave()) return true;
+        if (!World.TakeChanged()) return true;
         if (!World.HasRootGroup)
         {
             Console.WriteLine($"world {id}: not saved, it has no root group");
-            return;
+            return true;
         }
 
         try
         {
-            byte[] data = Play ? World.ToPlayData() : World.ToData();
             if (Play)
             {
+                byte[] data = World.ToPlayData();
                 GameWorld.FromData(Name, null, [data], runtimeEvents: true);
                 Stores.Worlds.SavePlayState(id, data);
                 Console.WriteLine($"world {id} play changes saved");
             }
             else
             {
-                Stores.Worlds.SaveWorld(new StoredWorld(id, Name, 0, data));
-                Console.WriteLine($"world {id} saved");
+                long started = Environment.TickCount64;
+                BytePackerWriter data = World.PackData();
+                Stores.Worlds.SaveWorld(id, Name, 0, data);
+                WorldBackups.Keep(id, data);
+                _editSavedAt = Environment.TickCount64;
+                _editSaveCost = _editSavedAt - started;
+                Console.WriteLine($"world {id} saved in {_editSaveCost} ms");
             }
+            if (_saveFailing) TellAdmins($"World {id} is saved again.", SavedColor, force: true);
+            _saveFailing = false;
+            return true;
         }
         catch (Exception error)
         {
             World.MarkChanged();
+            _saveFailing = true;
             Console.WriteLine($"world {id}: save failed, {error.Message}");
+            TellAdmins($"World {id} could not be saved ({error.Message}). The changes stay on the server and it keeps trying, do not shut it down.", WarnColor);
+            return false;
         }
+    }
+
+    bool DueForSave()
+    {
+        long now = Environment.TickCount64;
+        if (now - _editSavedAt < _editSaveCost * SaveCostShare) return false;
+        return now - World.ChangedAt >= QuietBeforeSave || now - World.DirtySince >= LongestUnsaved;
+    }
+
+    void TellAdmins(string text, string color, bool force = false)
+    {
+        if (!force && Environment.TickCount64 - _warnedAt < WarnEveryMs) return;
+        _warnedAt = Environment.TickCount64;
+        foreach (Player player in Players)
+            if (Plugins.PluginHost.Admin(player)) ServerChat.Message(player, text, color);
     }
 
     public static Session? Open(int id, bool play)
@@ -299,7 +336,7 @@ public sealed partial class Session
     public void Publish()
     {
         if (Play || _worldId is not int id || !World.HasRootGroup) return;
-        SaveIfChanged();
+        SaveIfChanged(force: true);
         Stores.Worlds.Publish(id, World.ToData());
         Console.WriteLine($"world {id} published");
     }

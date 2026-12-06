@@ -19,6 +19,11 @@ public sealed class UnregisterWorldObject(Session session) : IOperationHandler
             Console.WriteLine($"peer {peer.Id}: cannot delete object {objectId}");
             return;
         }
+        if (Plugins.PluginHost.ObjectChanging(session, session.For(peer), obj, Api.ObjectChangeKind.Remove))
+        {
+            peer.Send(new OperationResponse(request) { ReturnCode = -1 });
+            return;
+        }
         if (obj.Type == WorldObjectType.Theme && session.For(peer) is { } remover && !session.Theme.Removing(remover))
         {
             peer.Send(new OperationResponse(request) { ReturnCode = -1 });

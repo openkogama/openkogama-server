@@ -116,9 +116,9 @@ sealed class PluginPlayer(Player player, Session session) : IPlayer
     {
         if (!Free || session.World.Find(vehicle.Id) is not { } target || !player.Knows(session.World.SubtreeSnapshot(target.Id))) return false;
         if (target.Type == WorldObjectType.WorldObjectSpawnerVehicle)
-            return SpawnVehicleWithDriver.Spawn(session, player, player.PlayAvatar, target, DriverSeat, player.Peer.ServerTime) is not null;
+            return SpawnVehicleWithDriver.Spawn(session, player.Actor, player.PlayAvatar, target, DriverSeat, player.Peer.ServerTime) is not null;
         if (!Vehicles.Types.Contains(target.Type) || session.World.Find(target.ParentId)?.Type == WorldObjectType.WorldObjectSpawnerVehicle) return false;
-        return AttachWorldObjectToSeat.Seat(session, player, player.PlayAvatar, target.Id, DriverSeat);
+        return AttachWorldObjectToSeat.Seat(session, player.Actor, player.PlayAvatar, target.Id, DriverSeat);
     }
 
     public bool BecomeColossus(IWorldObject trigger) =>
@@ -149,6 +149,23 @@ sealed class PluginPlayer(Player player, Session session) : IPlayer
     bool Free => Playing && session.World.Find(player.PlayAvatar) is { } avatar && (Runtime(avatar, "seat") as int? ?? -1) < 0;
 
     public bool IsAdmin => PluginHost.Admin(player);
+
+    public IWorldObject? Vehicle =>
+        session.World.Find(player.PlayAvatar) is { } avatar && session.World.Find(avatar.ParentId) is { } parent && Vehicles.Types.Contains(parent.Type)
+            ? PluginHost.WorldOf(session).Find(parent.Id)
+            : null;
+
+    public Overhead Overhead
+    {
+        get => player.Overhead;
+        set
+        {
+            Overhead shown = value & Overhead.All;
+            if (player.Overhead == shown) return;
+            player.Overhead = shown;
+            Overheads.Changed(session);
+        }
+    }
 
     public bool Alive =>
         player.InWorld && session.World.Find(player.PlayAvatar) is { } avatar

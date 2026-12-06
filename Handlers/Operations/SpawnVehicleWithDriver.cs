@@ -22,7 +22,7 @@ public sealed class SpawnVehicleWithDriver(PhotonServer server, Session session)
         Player? player = session.For(peer);
 
         WorldObject? spawner = session.World.Find(spawnerId);
-        if (player is null || spawner is null || Spawn(session, player, driverId, spawner, seat, server.Now) is not int vehicleId)
+        if (player is null || spawner is null || Spawn(session, player.Actor, driverId, spawner, seat, server.Now) is not int vehicleId)
         {
             Console.WriteLine($"peer {peer.Id}: cannot spawn vehicle from {spawnerId}");
             peer.Send(new OperationResponse(request) { ReturnCode = -1 });
@@ -33,7 +33,7 @@ public sealed class SpawnVehicleWithDriver(PhotonServer server, Session session)
         Console.WriteLine($"peer {peer.Id}: spawned vehicle {vehicleId} from {spawnerId}");
     }
 
-    public static int? Spawn(Session session, Player player, int driverId, WorldObject spawner, byte seat, int now)
+    public static int? Spawn(Session session, int actor, int driverId, WorldObject spawner, byte seat, int now)
     {
         if (TemplateOf(spawner) is not int templateId || session.World.CloneTree(templateId, out int firstLinkId, out int firstObjectLinkId) is not { } vehicle) return null;
         session.Logic.Settle(vehicle.Id);
@@ -46,7 +46,7 @@ public sealed class SpawnVehicleWithDriver(PhotonServer server, Session session)
             return null;
         }
         foreach (WorldObject part in parts)
-            session.World.Modify(part.Id, obj => obj.Owner = player.Actor);
+            session.World.Modify(part.Id, obj => obj.Owner = actor);
         session.World.Modify(vehicle.Id, obj => obj.Transient = true);
         session.World.Modify(driverId, obj => obj.SetRuntime("seat", PackedType.Int32, (int)seat));
         session.World.Modify(spawnerId, obj => obj.SetRuntime("UseTime", PackedType.Int32, now));
@@ -61,7 +61,7 @@ public sealed class SpawnVehicleWithDriver(PhotonServer server, Session session)
             Parameters =
             {
                 [(byte)ParameterKey.WorldObjectIDs] = spawned,
-                [(byte)ParameterKey.ActorNr] = player.Actor,
+                [(byte)ParameterKey.ActorNr] = actor,
                 [(byte)ParameterKey.Timestamp] = now,
                 [(byte)ParameterKey.LinkID] = firstLinkId,
                 [(byte)ParameterKey.ObjectLinkID] = firstObjectLinkId,

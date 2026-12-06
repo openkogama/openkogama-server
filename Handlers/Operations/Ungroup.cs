@@ -12,7 +12,8 @@ public sealed class Ungroup(Session session) : IOperationHandler
     public void Handle(PhotonPeer peer, OperationRequest request)
     {
         int groupId = Convert.ToInt32(request[(byte)ParameterKey.WorldObjectID]);
-        if (session.World.Find(groupId) is not { ParentId: not -1 } group)
+        if (session.World.Find(groupId) is not { ParentId: not -1 } group
+            || Plugins.PluginHost.ObjectChanging(session, session.For(peer), group, Api.ObjectChangeKind.Ungroup))
         {
             peer.Send(new OperationResponse(request) { ReturnCode = -1 });
             return;

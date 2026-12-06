@@ -24,6 +24,9 @@ public sealed class WorldObjectData(Session session, DataChange change) : IOpera
         object? raw = request[dataKey];
         if (change != DataChange.Remove) AntiCheat.TextObject(session.World.Find(objectId), raw);
         var table = (Dictionary<object, object?>)PhotonValues.Normalize(raw)!;
+        if (session.World.Find(objectId) is WorldObject target
+            && Plugins.PluginHost.ObjectChanging(session, session.For(peer), target, Api.ObjectChangeKind.Data, data: table))
+            return;
         if (change != DataChange.Remove && session.World.Find(objectId)?.Type == WorldObjectType.Theme && session.For(peer) is { } themeEditor)
         {
             session.Theme.Edited(themeEditor, objectId, table);

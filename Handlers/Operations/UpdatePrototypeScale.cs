@@ -13,6 +13,22 @@ public sealed class UpdatePrototypeScale(Session session) : IOperationHandler
         int prototypeId = Convert.ToInt32(request[(byte)ParameterKey.WorldInventoryID]);
         float scale = Convert.ToSingle(request[(byte)ParameterKey.Scale]);
 
+        if (float.IsFinite(scale) && scale > 0f && session.World.FindPrototype(prototypeId) is { } prototype
+            && session.World.FirstUser(prototypeId) is int user && session.World.Find(user) is { } model
+            && Plugins.PluginHost.ObjectChanging(session, session.For(peer), model, Api.ObjectChangeKind.CubeSize, cubeSize: scale))
+        {
+            peer.Send(new OperationResponse(request) { ReturnCode = -1 });
+            peer.Send(new EventData((byte)EventCode.UpdatePrototypeScale)
+            {
+                Parameters =
+                {
+                    [(byte)ParameterKey.WorldInventoryID] = prototypeId,
+                    [(byte)ParameterKey.Scale] = prototype.Scale,
+                },
+            });
+            return;
+        }
+
         if (!float.IsFinite(scale) || scale <= 0f || !session.World.SetPrototypeScale(prototypeId, scale))
         {
             peer.Send(new OperationResponse(request) { ReturnCode = -1 });

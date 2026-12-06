@@ -22,7 +22,11 @@ public interface IWorldBuilder
     bool LinkObjects(int from, int to);
     bool UnlinkObjects(int from, int to);
     bool Move(int id, Vector3 position, Quaternion? rotation) => Move(id, position, rotation, 0);
+#pragma warning disable RS0027
     bool Move(int id, Vector3 position, Quaternion? rotation = null, float seconds = 0);
+#pragma warning restore RS0027
+    bool Move(int id, Vector3 position, Quaternion? rotation, float seconds, bool save);
+    bool Glide(int id, Vector3 position, Quaternion rotation);
     bool SetData(int id, string key, object value);
     bool SetData(int id, IReadOnlyDictionary<string, object> values);
     bool SetSound(int id, ISound sound);

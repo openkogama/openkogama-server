@@ -15,6 +15,10 @@ public interface IWorld : IWorldBuilder
     INpc SpawnNpc(string name, System.Numerics.Vector3 position, float yaw, AvatarSkin? skin, float size = 1f, int level = 1);
 
     bool LineOfSight(System.Numerics.Vector3 from, System.Numerics.Vector3 to);
+    RayHit? Raycast(System.Numerics.Vector3 from, System.Numerics.Vector3 to);
+    RayHit? Raycast(System.Numerics.Vector3 from, System.Numerics.Vector3 to, IReadOnlyCollection<int> ignore);
+    bool IsSolid(int id);
+    bool SetSolid(int id, bool solid);
     bool? Toggled(int id);
     bool? PickupReady(int id);
     float? Cast(System.Numerics.Vector3 origin, System.Numerics.Vector3 direction, float distance, float radius = 0.1f);

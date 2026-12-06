@@ -17,6 +17,8 @@ public sealed class GameWorld
     int _nextLinkId = 1;
     int _nextObjectLinkId = 1;
     int _changed;
+    long _changedAt;
+    long _dirtySince;
     int _logicVersion;
 
     public int LogicVersion
@@ -193,6 +195,11 @@ public sealed class GameWorld
     public int? FirstUser(int prototypeId)
     {
         lock (_sync) return _objects.Find(obj => obj.PrototypeId == prototypeId)?.Id;
+    }
+
+    public List<int> UsersOf(int prototypeId)
+    {
+        lock (_sync) return [.. _objects.Where(obj => obj.PrototypeId == prototypeId).Select(obj => obj.Id)];
     }
 
     public Prototype? MakeUniquePrototype(int objectId)
@@ -423,9 +430,24 @@ public sealed class GameWorld
         lock (_sync) return _prototypes.GetValueOrDefault(id);
     }
 
-    public void MarkChanged() => Interlocked.Exchange(ref _changed, 1);
+    public void MarkChanged()
+    {
+        long now = Environment.TickCount64;
+        Interlocked.Exchange(ref _changedAt, now);
+        Interlocked.CompareExchange(ref _dirtySince, now, 0);
+        Interlocked.Exchange(ref _changed, 1);
+    }
 
-    public bool TakeChanged() => Interlocked.Exchange(ref _changed, 0) == 1;
+    public long ChangedAt => Interlocked.Read(ref _changedAt);
+
+    public long DirtySince => Interlocked.Read(ref _dirtySince);
+
+    public bool TakeChanged()
+    {
+        if (Interlocked.Exchange(ref _changed, 0) == 0) return false;
+        Interlocked.Exchange(ref _dirtySince, 0);
+        return true;
+    }
 
     public Snapshot LogicGraph()
     {
@@ -510,6 +532,8 @@ public sealed class GameWorld
     }
 
     public byte[] ToData() => WorldSerializer.Write(ToSaveSnapshot());
+
+    public BytePackerWriter PackData() => WorldSerializer.Pack(ToSaveSnapshot());
 
     public byte[] ToPlayData() => WorldSerializer.Write(ToSaveSnapshot(runtimeEvents: true));
 

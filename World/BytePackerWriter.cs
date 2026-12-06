@@ -24,49 +24,102 @@ public enum PackedType : byte
 // Numbers are big endian, strings carry a 7 bit encoded length like BinaryWriter.
 public sealed class BytePackerWriter
 {
-    readonly List<byte> _bytes = [];
+    const int ChunkSize = 64 * 1024;
 
-    public byte[] ToArray() => [.. _bytes];
+    readonly List<byte[]> _full = [];
+    byte[] _chunk = new byte[256];
+    int _used;
 
-    public void WriteByte(byte value) => _bytes.Add(value);
+    public long Length => (long)_full.Count * ChunkSize + _used;
 
-    public void WriteBytes(byte[] value) => _bytes.AddRange(value);
+    public byte[] ToArray()
+    {
+        var all = new byte[Length];
+        int at = 0;
+        foreach (byte[] chunk in _full)
+        {
+            chunk.CopyTo(all, at);
+            at += chunk.Length;
+        }
+        Array.Copy(_chunk, 0, all, at, _used);
+        return all;
+    }
 
-    public void WriteBool(bool value) => _bytes.Add(value ? (byte)1 : (byte)0);
+    public void WriteTo(Stream stream)
+    {
+        foreach (byte[] chunk in _full) stream.Write(chunk);
+        stream.Write(_chunk, 0, _used);
+    }
+
+    void Put(byte value)
+    {
+        if (_used == _chunk.Length) Grow();
+        _chunk[_used++] = value;
+    }
+
+    void Put(ReadOnlySpan<byte> values)
+    {
+        while (values.Length > 0)
+        {
+            if (_used == _chunk.Length) Grow();
+            int count = Math.Min(values.Length, _chunk.Length - _used);
+            values[..count].CopyTo(_chunk.AsSpan(_used));
+            _used += count;
+            values = values[count..];
+        }
+    }
+
+    void Grow()
+    {
+        if (_chunk.Length < ChunkSize)
+        {
+            Array.Resize(ref _chunk, Math.Min(_chunk.Length * 4, ChunkSize));
+            return;
+        }
+        _full.Add(_chunk);
+        _chunk = new byte[ChunkSize];
+        _used = 0;
+    }
+
+    public void WriteByte(byte value) => Put(value);
+
+    public void WriteBytes(byte[] value) => Put(value);
+
+    public void WriteBool(bool value) => Put(value ? (byte)1 : (byte)0);
 
     public void WriteInt16(short value)
     {
         Span<byte> buffer = stackalloc byte[2];
         BinaryPrimitives.WriteInt16BigEndian(buffer, value);
-        _bytes.AddRange(buffer);
+        Put(buffer);
     }
 
     public void WriteInt32(int value)
     {
         Span<byte> buffer = stackalloc byte[4];
         BinaryPrimitives.WriteInt32BigEndian(buffer, value);
-        _bytes.AddRange(buffer);
+        Put(buffer);
     }
 
     public void WriteInt64(long value)
     {
         Span<byte> buffer = stackalloc byte[8];
         BinaryPrimitives.WriteInt64BigEndian(buffer, value);
-        _bytes.AddRange(buffer);
+        Put(buffer);
     }
 
     public void WriteSingle(float value)
     {
         Span<byte> buffer = stackalloc byte[4];
         BinaryPrimitives.WriteSingleBigEndian(buffer, value);
-        _bytes.AddRange(buffer);
+        Put(buffer);
     }
 
     public void WriteString(string value)
     {
         byte[] utf8 = Encoding.UTF8.GetBytes(value);
         Write7BitEncodedInt(utf8.Length);
-        _bytes.AddRange(utf8);
+        Put(utf8);
     }
 
     public void WriteVector3(float x, float y, float z)
@@ -89,10 +142,10 @@ public sealed class BytePackerWriter
         uint remaining = (uint)value;
         while (remaining >= 0x80)
         {
-            _bytes.Add((byte)(remaining | 0x80));
+            Put((byte)(remaining | 0x80));
             remaining >>= 7;
         }
-        _bytes.Add((byte)remaining);
+        Put((byte)remaining);
     }
 
     // A pair table is a count followed by that many key, type, value triples.

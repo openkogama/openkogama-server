@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using OpenKogama.Kogama;
+using OpenKogama.Mods.Patches;
 using OpenKogama.Photon;
 
 namespace OpenKogama.Game;
@@ -15,7 +16,7 @@ public static class Reauths
     static readonly ConcurrentDictionary<string, string> Launches = new();
 
     public sealed record Origin(int Profile, string? Nickname, string? Client, string? Via, bool WebSocket, int World, GameMode Mode, int Used = 0, string? Key = null, bool Reloads = false,
-        string? Language = null, bool Tcp = false, string? Themes = null, bool Teleports = false, string? Source = null, bool Edit = false);
+        string? Language = null, bool Tcp = false, string? Themes = null, bool Teleports = false, string? Source = null, bool Edit = false, bool LowLatency = false);
 
     public sealed record Plan(int? World, GameMode? Mode, IReadOnlyDictionary<string, object?> Session);
 
@@ -48,6 +49,7 @@ public static class Reauths
     public static string? ThemesOf(string? token) => Find(token)?.Origin.Themes;
     public static bool Teleports(Player player) => Find(player.Token)?.Origin.Teleports == true;
     public static bool Edits(string? token) => Find(token)?.Origin.Edit == true;
+    public static int ClientDelay(Player player) => Find(player.Token)?.Origin.LowLatency == true ? LowLatencyFix.Delay : LowLatencyFix.OriginalDelay;
 
     public static bool Start(Player player, Plan plan)
     {

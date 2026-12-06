@@ -13,6 +13,7 @@ sealed record DamageTaken(float Amount, KilledBy KilledBy, int Actor, Vector3 Im
 public sealed class Npc(int actor, int avatarId, string name, float[] position, float yaw)
 {
     public const int NoTeam = 5;
+    public const int FirstActor = 10_000;
     const int ProfileOffset = 900_000_000;
     public const float ArriveDistance = 0.5f;
     public const float DefaultMaxHealth = 100f;
@@ -33,10 +34,13 @@ public sealed class Npc(int actor, int avatarId, string name, float[] position, 
     public float Speed { get; set; } = AvatarMotor.DefaultWalkSpeed;
     public bool Teleported { get; set; }
     public bool Puppet { get; set; }
+    public int? Vehicle { get; set; }
     public long JumpUntil { get; set; }
     public bool Grounded => Motor?.Grounded ?? false;
     public float Health { get; internal set; } = DefaultMaxHealth;
     public float MaxHealth { get; internal set; } = DefaultMaxHealth;
+    public float DamageScale { get; internal set; } = 1f;
+    public Api.Overhead Overhead { get; internal set; } = Api.Overhead.All;
     public float Size { get; internal set; } = 1f;
     public int Level { get; internal set; } = 1;
     public bool OnFire { get; set; }
@@ -72,6 +76,7 @@ public sealed class Npc(int actor, int avatarId, string name, float[] position, 
     internal int? HeldItem { get; set; }
     internal Dictionary<object, object?>? HeldItemData { get; set; }
     internal bool HeldItemChanged { get; set; }
+    internal bool Holstered { get; set; }
     internal ConcurrentQueue<(Vector3 Direction, int HoldMs)> Shots { get; } = new();
     internal ConcurrentQueue<Vector3> Aims { get; } = new();
     internal bool Firing { get; set; }

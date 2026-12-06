@@ -67,6 +67,12 @@ public static class PlayerPackages
             return Waiting.TryGetValue(clean, out var entry) && DateTime.UtcNow - entry.At <= Lifetime ? entry.Package : null;
     }
 
+    public static void Force(int profile, AvatarSkin skin)
+    {
+        AvatarFiles.Wear(profile, skin with { Accessories = [.. (skin.Accessories ?? []).Take(MaxAccessories)] }, item => Catalog.Value.Contains(item) ? item : null);
+        Console.WriteLine($"profile {profile}: wears the avatar a plugin chose");
+    }
+
     public static void Apply(int profile, PlayerPackage package, bool avatars, bool inventory)
     {
         Dictionary<int, int> brought = inventory && package.Inventory is { } given ? Bring(profile, given) : [];

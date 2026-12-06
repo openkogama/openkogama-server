@@ -133,10 +133,22 @@ sealed class WorldEditor(GameWorld world, Session? session) : IWorldBuilder
         return true;
     }
 
+    void Unseat(int id)
+    {
+        if (session is null) return;
+        foreach (WorldObject rider in world.Subtree(id).Where(obj => obj.Id != id && obj.Type == WorldObjectType.Avatar))
+        {
+            System.Numerics.Vector3 at = new(rider.Position[0], rider.Position[1] + 1f, rider.Position[2]);
+            if (session.NpcByAvatar(rider.Id) is { } npc) session.Alight(npc, world.Find(id) is { } seat ? new System.Numerics.Vector3(seat.Position[0], seat.Position[1] + 1f, seat.Position[2]) : at);
+            else DetachWorldObjectFromVehicle.Detach(session, rider.Id);
+        }
+    }
+
     public bool Remove(int id)
     {
         if (id == world.RootId || world.Find(id) is not { } obj || obj.Type == WorldObjectType.Avatar) return false;
 
+        Unseat(id);
         List<(int Id, bool ObjectLink)> links = world.LinksAround(id);
         List<int> removedPrototypes = world.RemoveTree(id);
         world.MarkChanged();
@@ -197,7 +209,9 @@ sealed class WorldEditor(GameWorld world, Session? session) : IWorldBuilder
             player.Peer.Send(evt);
     }
 
-    public bool Move(int id, Vector3 position, Quaternion? rotation = null, float seconds = 0)
+    public bool Move(int id, Vector3 position, Quaternion? rotation = null, float seconds = 0) => Move(id, position, rotation, seconds, save: true);
+
+    public bool Move(int id, Vector3 position, Quaternion? rotation, float seconds, bool save)
     {
         float[] from = [], turnedFrom = [];
         WorldObject? moved = null;
@@ -209,13 +223,31 @@ sealed class WorldEditor(GameWorld world, Session? session) : IWorldBuilder
             moved = obj;
         });
         if (!found || moved is null) return false;
-        world.MarkChanged();
+        if (save) world.MarkChanged();
 
         if (session?.Players.FirstOrDefault() is not { } anyone) return true;
         int now = anyone.Peer.ServerTime;
         bool glide = seconds > 0;
         if (glide) Send(id, Transform(id, from, turnedFrom, now, TransformPackage.Teleport));
         Send(id, Transform(id, moved.Position, moved.Rotation, glide ? now + (int)(seconds * 1000) : now, glide ? TransformPackage.Stop : TransformPackage.Teleport));
+        return true;
+    }
+
+    public bool Glide(int id, Vector3 position, Quaternion rotation)
+    {
+        float[] at = [position.X, position.Y, position.Z];
+        float[] turn = [rotation.X, rotation.Y, rotation.Z, rotation.W];
+        if (!world.Modify(id, obj =>
+            {
+                obj.Position = at;
+                obj.Rotation = turn;
+            }))
+            return false;
+        if (session is null) return true;
+        Snapshot snapshot = world.SubtreeSnapshot(id);
+        foreach (Player player in session.Players)
+            if (player.InWorld && player.Knows(snapshot))
+                player.Peer.Send(Transform(id, at, turn, Timing.Stamp(player, Timing.TickMs), TransformPackage.Interpolate), reliable: false);
         return true;
     }
 
@@ -296,6 +328,8 @@ sealed class CubesEditor(GameWorld world, Session? session, int? objectId) : ICu
     }
 
     public bool Shared => Target()?.PrototypeId is int id && world.PrototypeUsers(id) > 1;
+
+    public IReadOnlyList<int> Copies => Target()?.PrototypeId is int id ? world.UsersOf(id) : [];
 
     public int Count => Prototype()?.Cubes.Count ?? 0;
 

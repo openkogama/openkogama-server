@@ -12,6 +12,7 @@ public interface IWorldStore
     List<byte[]> PlayStates(int id);
     int Create(string name, int owner, byte[] data);
     void SaveWorld(StoredWorld world);
+    void SaveWorld(int id, string name, int owner, World.BytePackerWriter data) => SaveWorld(new StoredWorld(id, name, owner, data.ToArray()));
     void Publish(int id, byte[] data);
     void SavePlayState(int id, byte[] data);
     void MarkPlayed(int id);

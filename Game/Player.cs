@@ -107,6 +107,7 @@ public sealed class Player(PhotonPeer peer, int actor, int avatarId)
     public bool ObjectLinkState => NativeSince(ObjectLinkStateVersion) && !NativeSince(StatelessLinksVersion);
     public bool LinkEvents => NativeSince(StatelessLinksVersion);
     public bool Ready { get; set; }
+    public Api.Overhead Overhead { get; set; } = Api.Overhead.All;
     public bool AdminMessages => NativeSince(AdminMessagesVersion);
     public bool ChatKinds => NativeSince(ChatKindsVersion);
     public bool AccessoryQueries => NativeSince(AccessoryQueriesVersion);

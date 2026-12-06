@@ -63,7 +63,7 @@ sealed class CollisionWorld
     public float? WaterLevel { get; }
     public bool LethalWater { get; }
 
-    public static CollisionWorld Build(GameWorld world)
+    public static CollisionWorld Build(GameWorld world, IReadOnlySet<int>? ghosts = null)
     {
         Snapshot snapshot = world.ToSnapshot();
         Dictionary<int, WorldObject> objects = snapshot.Objects.ToDictionary(obj => obj.Id);
@@ -84,11 +84,33 @@ sealed class CollisionWorld
             return result;
         }
 
+        bool NpcVehicle(WorldObject obj)
+        {
+            for (WorldObject? at = obj; at is not null; at = objects.GetValueOrDefault(at.ParentId))
+            {
+                if (Game.Vehicles.Types.Contains(at.Type)) return at.Owner >= Game.Npc.FirstActor;
+                if (at.ParentId == at.Id) return false;
+            }
+            return false;
+        }
+
+        bool Ghost(WorldObject obj)
+        {
+            if (ghosts is null) return false;
+            for (WorldObject? at = obj; at is not null; at = objects.GetValueOrDefault(at.ParentId))
+            {
+                if (ghosts.Contains(at.Id)) return true;
+                if (at.ParentId == at.Id) return false;
+            }
+            return false;
+        }
+
         var bodies = new List<Body>();
         float bottom = 0f;
         foreach (WorldObject obj in snapshot.Objects)
         {
             if (obj.Type is not (WorldObjectType.CubeModel or WorldObjectType.CubeModelPrototypeTerrain or WorldObjectType.CubeModelTerrainFineGrained)) continue;
+            if (NpcVehicle(obj) || Ghost(obj)) continue;
             if (obj.PrototypeId is not int prototypeId || world.FindPrototype(prototypeId) is not { } prototype) continue;
             if (prototype.Cubes.Bounds() is not var ((minX, minY, minZ), (maxX, maxY, maxZ))) continue;
             bottom = MathF.Min(bottom, minY - 0.5f);
@@ -138,7 +160,7 @@ sealed class CollisionWorld
         return Matrix4x4.CreateScale(scale) * Matrix4x4.CreateFromQuaternion(rotation) * Matrix4x4.CreateTranslation(obj.Position[0], obj.Position[1], obj.Position[2]);
     }
 
-    public VoxelHit? Cast(Vector3 origin, Vector3 direction, Vector3 radius, float distance)
+    public VoxelHit? Cast(Vector3 origin, Vector3 direction, Vector3 radius, float distance, IReadOnlySet<int>? skip = null)
     {
         if (direction == Vector3.Zero || radius.X == 0f || radius.Y == 0f || radius.Z == 0f) return null;
 
@@ -158,7 +180,7 @@ sealed class CollisionWorld
 
         foreach (Body body in _bodies)
         {
-            if (!Overlaps(body, sweepMin, sweepMax)) continue;
+            if (!Overlaps(body, sweepMin, sweepMax) || skip?.Contains(body.ObjectId) == true) continue;
 
             Vector3 a = Vector3.Transform(origin, body.WorldToLocal);
             Vector3 b = Vector3.Transform(end, body.WorldToLocal);

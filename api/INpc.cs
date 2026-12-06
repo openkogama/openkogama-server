@@ -21,6 +21,12 @@ public interface INpc
     bool OnFire { get; set; }
     string? Holding { get; set; }
     float MaxHealth { get; set; }
+    float DamageScale { get; set; }
+    Overhead Overhead { get; set; }
+    IWorldObject? Vehicle { get; }
+    bool Holstered { get; set; }
+    IWorldObject? EnterVehicle(IWorldObject vehicle);
+    bool ExitVehicle(Vector3 position, float? yaw = null);
     bool Walking { get; }
     bool Grounded { get; }
     bool Swimming { get; }

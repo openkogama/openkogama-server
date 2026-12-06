@@ -26,6 +26,7 @@ public sealed class ServerInfo
 
     public bool BuildJoin => JoinMode.Equals("build", StringComparison.OrdinalIgnoreCase);
     public string[] Clients { get; init; } = [];
+    public string[] Modes { get; init; } = [];
     public bool MixedClients { get; init; }
     public bool KeepPlayChanges { get; init; }
     public bool Public { get; init; }
@@ -73,6 +74,9 @@ public sealed class ServerInfo
     }
 
     public int EntryWorld() => JoinWorld > 0 ? JoinWorld : Stores.Worlds.List().FirstOrDefault()?.Id ?? 0;
+
+    public bool Offers(string mode) =>
+        Modes is not { Length: > 0 } || Modes.Any(entry => entry.Trim().Equals(mode, StringComparison.OrdinalIgnoreCase));
 
     public bool Allows(string? client) =>
         Clients is not { Length: > 0 } || client is not null && Clients.Any(entry => Matches(entry.Trim(), client));

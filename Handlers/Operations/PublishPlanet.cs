@@ -15,7 +15,7 @@ public sealed class PublishPlanet(Session session) : IOperationHandler
     public void Handle(PhotonPeer peer, OperationRequest request)
     {
         if (session.For(peer) is not Player player || session.WorldId is not int world
-            || session.Play || session.OwnershipOf(player) != PlanetOwnership.Owner)
+            || session.Play || !Plugins.PluginHost.Admin(player))
         {
             peer.Send(new OperationResponse(request) { ReturnCode = NotAuthorized });
             return;

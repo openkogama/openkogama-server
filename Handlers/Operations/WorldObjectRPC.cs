@@ -32,6 +32,7 @@ public sealed class WorldObjectRPC(Session session) : IOperationHandler
         }
 
         session.HitNpc(targetId, peer.Id, interactions);
+        session.HitVehicle(targetId, peer.Id, interactions);
 
         var evt = new EventData((byte)EventCode.WorldObjectRPCEvent)
         {

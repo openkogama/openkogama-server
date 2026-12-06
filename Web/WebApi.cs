@@ -176,11 +176,13 @@ public sealed class WebApi
             ProfileSettings.Remember(profile, ServerInfo.PlayerSettings ? query["key"] : null, ServerInfo.PlayerSettings ? package?.Settings?.GetRawText() : null);
             if (package is not null && remote)
                 PlayerPackages.Apply(profile, package, ServerInfo.PlayerAvatars, ServerInfo.PlayerInventory);
+            if (Plugins.PluginHost.ForcedAvatar(nickname) is { } forced)
+                PlayerPackages.Force(profile, forced);
             Console.WriteLine($"profile {profile}: joins world {world} in {mode.ToString().ToLowerInvariant()} mode");
             string[] patches = query["patches"]?.Split(',') ?? [];
             return ApiResponse.Json(Issue(new Reauths.Origin(profile, nickname, query["client"], request.Via, query["transport"] == "ws", world, mode, Key: query["key"],
                 Reloads: patches.Contains("world-switch"), Language: ClientLanguages.Clean(query["language"]), Tcp: patches.Contains("tcp"),
-                Themes: patches.Contains("themes") ? query["themes"] : null, Teleports: patches.Contains("teleport"),
+                Themes: patches.Contains("themes") ? query["themes"] : null, Teleports: patches.Contains("teleport"), LowLatency: patches.Contains("low-latency"),
                 Source: SessionTokens.SourceOf(request.From, request.Via is not null))));
         }
 
