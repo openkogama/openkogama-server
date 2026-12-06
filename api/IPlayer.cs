@@ -33,6 +33,7 @@ public interface IPlayer : ICommandSender
     new bool IsAdmin { get; }
     Team Team { get; }
     AvatarItem Holding { get; }
+    int? HoldingModel { get; }
     int? SoundEmitter { get; }
     Vector3? PlacementScale { get; set; }
     int ReauthsLeft { get; }
@@ -59,6 +60,7 @@ public interface IPlayer : ICommandSender
     bool GiveLightningSpeed();
     bool EnterVehicle(IWorldObject vehicle);
     bool BecomeColossus(IWorldObject trigger);
+    bool SetSkin(AvatarSkin? skin);
     bool Reauth(ReauthOptions options);
     bool MoveToWorld(int world, WorldMode mode = WorldMode.Play);
     void Kick();

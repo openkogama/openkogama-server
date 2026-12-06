@@ -29,8 +29,10 @@ OpenKogama.Api.INpc.Overhead.get -> OpenKogama.Api.Overhead
 OpenKogama.Api.INpc.Overhead.set -> void
 OpenKogama.Api.INpc.TurnTo(System.Numerics.Vector3 direction, float seconds = 0.6) -> void
 OpenKogama.Api.INpc.Vehicle.get -> OpenKogama.Api.IWorldObject?
+OpenKogama.Api.IPlayer.HoldingModel.get -> int?
 OpenKogama.Api.IPlayer.Overhead.get -> OpenKogama.Api.Overhead
 OpenKogama.Api.IPlayer.Overhead.set -> void
+OpenKogama.Api.IPlayer.SetSkin(OpenKogama.Api.AvatarSkin? skin) -> bool
 OpenKogama.Api.IPlayer.Vehicle.get -> OpenKogama.Api.IWorldObject?
 OpenKogama.Api.IServer.AddCommand(string! name, string! description, System.Action<OpenKogama.Api.ICommandSender!, string![]!>! handler) -> void
 OpenKogama.Api.IServer.CommandSent -> System.Action<OpenKogama.Api.CommandMessage!>?

@@ -75,6 +75,25 @@ public static class Avatar
         });
     }
 
+    public static void OwnParts(GameWorld world, int bodyId, int[] shared)
+    {
+        if (Children(world, bodyId) is not { } children) return;
+
+        foreach ((_, _, object id) in children)
+        {
+            if (world.Find((int)id)?.PrototypeId is not int prototypeId || !shared.Contains(prototypeId)) continue;
+            if (world.FindPrototype(prototypeId) is not { } original) continue;
+
+            var prototype = new Prototype(world.NewPrototypeId(), original.Scale, 1, original.Cubes.Clone());
+            world.Add(prototype);
+            world.Modify((int)id, obj =>
+            {
+                obj.Data.RemoveAll(pair => pair.Key == "protoTypeID");
+                obj.Data.Add(("protoTypeID", PackedType.Int32, prototype.Id));
+            });
+        }
+    }
+
     public static List<AvatarPart> ReadParts(GameWorld world, int bodyId)
     {
         var parts = new List<AvatarPart>();
@@ -89,7 +108,7 @@ public static class Avatar
         return parts;
     }
 
-    static List<(string Key, PackedType Type, object Value)>? Children(GameWorld world, int bodyId) =>
+    public static List<(string Key, PackedType Type, object Value)>? Children(GameWorld world, int bodyId) =>
         world.Find(bodyId)?.Data.Find(pair => pair.Key == "BlueprintData").Value is List<(string Key, PackedType Type, object Value)> blueprint
             ? blueprint.Find(pair => pair.Key == "ChildrenMap").Value as List<(string Key, PackedType Type, object Value)>
             : null;

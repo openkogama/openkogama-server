@@ -155,6 +155,25 @@ public sealed class CubeModel
         }
     }
 
+    public byte[] ChangesTo(CubeModel next)
+    {
+        Dictionary<(short X, short Y, short Z), byte[]> target;
+        lock (next._sync) target = new(next._cubes);
+
+        var changes = new List<byte>();
+        foreach ((short x, short y, short z) in Positions())
+            if (!target.ContainsKey((x, y, z)))
+                AppendDeleted(changes, x, y, z);
+        foreach (var ((x, y, z), cube) in target)
+        {
+            changes.Add((byte)CubeAction.Added);
+            AppendPosition(changes, x, y, z);
+            changes.Add((byte)(cube[0] & (DefaultCorners | OneMaterial)));
+            changes.AddRange(cube[1..]);
+        }
+        return [.. changes];
+    }
+
     public static List<(CubeAction Action, short X, short Y, short Z, byte[]? Cube)> Changes(byte[] changes)
     {
         var list = new List<(CubeAction, short, short, short, byte[]?)>();

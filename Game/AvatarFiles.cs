@@ -79,7 +79,7 @@ public static class AvatarFiles
         Stores.Profiles.SetActiveAvatar(profile, avatar);
     }
 
-    static bool Valid(AvatarSkin skin)
+    public static bool Valid(AvatarSkin skin)
     {
         HashSet<string> bones = [.. Avatar.Parts.Select(part => part.Bone)];
         return skin.Parts is { Count: > 0 } && skin.Parts.All(part => bones.Contains(part.Bone) && AntiCheat.PartCubes(part.Bone, part.Cubes) is { Count: > 0 });

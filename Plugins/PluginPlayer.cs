@@ -43,6 +43,13 @@ sealed class PluginPlayer(Player player, Session session) : IPlayer
             ? PluginHost.ItemOf(type)
             : AvatarItem.Hand;
 
+    public int? HoldingModel =>
+        session.World.Find(player.PlayAvatar)?.Runtime.Find(pair => pair.Key == "currentItem").Value is List<(string Key, PackedType Type, object Value)> item
+        && item.Find(pair => pair.Key == "itemData").Value is List<(string Key, PackedType Type, object Value)> data
+        && data.Find(pair => pair.Key == "CubeModelId").Value is { } model
+            ? Convert.ToInt32(model)
+            : null;
+
     public int AddXp(int amount) => Experience.Award(session, player, amount, Experience.NoReason);
 
     public int AddGold(int amount) => Stores.Profiles.AddGold(player.ProfileId, amount);
@@ -125,6 +132,8 @@ sealed class PluginPlayer(Player player, Session session) : IPlayer
         Free && Colossus.Supported(player)
         && session.World.Find(trigger.Id) is { Type: WorldObjectType.GodzillaTrigger } target
         && Colossus.Enter(session, target, player.PlayAvatar);
+
+    public bool SetSkin(AvatarSkin? skin) => player.InWorld && AvatarSkins.Wear(session, player, skin);
 
     public int ReauthsLeft => Reauths.Left(player);
 

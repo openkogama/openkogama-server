@@ -128,7 +128,11 @@ public sealed partial class Session
 
         int avatar = Stores.Profiles.ActiveAvatar(player.ProfileId);
         foreach (int role in new[] { player.AvatarId, player.BuildAvatarId })
-            if (BodyOf(role) is int body and >= 0) Dress(body, avatar);
+            if (BodyOf(role) is int body and >= 0)
+            {
+                Dress(body, avatar);
+                Avatar.OwnParts(World, body, _avatarPrototypes);
+            }
     }
 
     void Dress(int bodyId, int avatar) => Avatar.Dress(World, bodyId, avatar);
