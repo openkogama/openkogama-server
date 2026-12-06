@@ -1,5 +1,3 @@
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using OpenKogama.World;
 
 namespace OpenKogama.Game;
@@ -12,13 +10,9 @@ public static class ItemFiles
     const int MaxObjects = 16;
     const int MaxPrototypes = 8;
     const int MaxCubes = 100_000;
-    const float MaxScale = 100;
-    const float MaxOffset = 1000;
     static readonly byte[] Magic = "OKI1"u8.ToArray();
 
     sealed record Shape(int Category, string Name, WorldObjectType[] Logic);
-
-    public sealed record Limit(PackedType Type, float Min, float Max, int Length);
 
     static readonly Dictionary<WorldObjectType, Shape> Shapes = new()
     {
@@ -29,11 +23,6 @@ public static class ItemFiles
         [WorldObjectType.WorldObjectSpawnerVehicle] = new(BlueprintCategory, "Vehicle", [WorldObjectType.HoverCraft, WorldObjectType.JetPack]),
         [WorldObjectType.WorldObjectSpawnerVehicleEnergy] = new(BlueprintCategory, "Vehicle Energy", [WorldObjectType.VehicleEnergy]),
     };
-
-    static readonly Lazy<Dictionary<string, Limit>> Limits = new(() =>
-        JsonSerializer.Deserialize<Dictionary<string, Limit>>(
-            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "data", "items", "limits.json")),
-            new JsonSerializerOptions { PropertyNameCaseInsensitive = true, Converters = { new JsonStringEnumConverter() } }) ?? []);
 
     public static bool IsItem(byte[] file) => file.AsSpan().StartsWith(Magic);
 
@@ -69,14 +58,14 @@ public static class ItemFiles
             return null;
         if (!snapshot.Objects.Any(obj => shape.Logic.Contains(obj.Type)))
             return null;
-        if (prototypes.Values.Any(p => p.Cubes.Count > MaxCubes || !ValidScale(p.Scale)))
+        if (prototypes.Values.Any(p => p.Cubes.Count > MaxCubes))
             return null;
 
         int model = snapshot.Objects.FirstOrDefault(obj => obj.Type == WorldObjectType.CubeModel)?.Id ?? -1;
         var clean = new List<WorldObject>();
         foreach (WorldObject obj in snapshot.Objects)
         {
-            if (Pairs(obj.Data, ((int)obj.Type).ToString(), objects, prototypes, model, children: false) is not { } data) return null;
+            if (Pairs(obj.Data, objects, prototypes, model, children: false) is not { } data) return null;
             bool top = obj == root;
             clean.Add(new WorldObject
             {
@@ -84,9 +73,9 @@ public static class ItemFiles
                 ParentId = obj.ParentId,
                 ItemId = obj.ItemId,
                 Type = obj.Type,
-                Position = top ? [0f, 0f, 0f] : [.. obj.Position.Select(value => Bounded(value, MaxOffset))],
-                Rotation = top || !obj.Rotation.All(float.IsFinite) ? [0f, 0f, 0f, 1f] : [.. obj.Rotation],
-                Scale = obj.Scale.All(ValidScale) ? [.. obj.Scale] : [1f, 1f, 1f],
+                Position = top ? [0f, 0f, 0f] : obj.Position,
+                Rotation = top ? [0f, 0f, 0f, 1f] : obj.Rotation,
+                Scale = obj.Scale,
                 Data = data,
             });
         }
@@ -107,13 +96,12 @@ public static class ItemFiles
         return false;
     }
 
-    static List<(string Key, PackedType Type, object Value)>? Pairs(List<(string Key, PackedType Type, object Value)> pairs, string path,
+    static List<(string Key, PackedType Type, object Value)>? Pairs(List<(string Key, PackedType Type, object Value)> pairs,
         Dictionary<int, WorldObject> objects, Dictionary<int, Prototype> prototypes, int model, bool children)
     {
         var clean = new List<(string Key, PackedType Type, object Value)>();
         foreach ((string key, PackedType type, object value) in pairs)
         {
-            string at = path + "." + key;
             if (type == PackedType.Int32 && key == "protoTypeID")
             {
                 if (!prototypes.ContainsKey((int)value)) return null;
@@ -128,26 +116,14 @@ public static class ItemFiles
             }
             else if (type == PackedType.Hashtable)
             {
-                if (Pairs((List<(string, PackedType, object)>)value, at, objects, prototypes, model, key == "ChildrenMap") is not { } nested) return null;
+                if (Pairs((List<(string, PackedType, object)>)value, objects, prototypes, model, key == "ChildrenMap") is not { } nested) return null;
                 clean.Add((key, type, nested));
             }
-            else if (Limits.Value.TryGetValue(at, out Limit? limit) && limit.Type == type && Clamp(value, limit) is object allowed)
-                clean.Add((key, type, allowed));
+            else
+                clean.Add((key, type, value));
         }
         return clean;
     }
-
-    static object? Clamp(object value, Limit limit) => value switch
-    {
-        int number => Math.Clamp(number, (int)limit.Min, (int)limit.Max),
-        float number => Math.Clamp(float.IsFinite(number) ? number : limit.Min, limit.Min, limit.Max),
-        byte number => (byte)Math.Clamp(number, limit.Min, limit.Max),
-        bool flag => flag,
-        string text => text.Length <= limit.Max ? text : text[..(int)limit.Max],
-        float[] numbers when numbers.Length == limit.Length =>
-            numbers.Select(number => Math.Clamp(float.IsFinite(number) ? number : limit.Min, limit.Min, limit.Max)).ToArray(),
-        _ => null,
-    };
 
     static string? Name(List<(string Key, PackedType Type, object Value)> pairs)
     {
@@ -158,8 +134,4 @@ public static class ItemFiles
         }
         return null;
     }
-
-    static float Bounded(float value, float limit) => float.IsFinite(value) ? Math.Clamp(value, -limit, limit) : 0f;
-
-    static bool ValidScale(float scale) => float.IsFinite(scale) && scale > 0 && scale <= MaxScale;
 }
