@@ -47,7 +47,7 @@ sealed class WorldEditor(GameWorld world, Session? session) : IWorldBuilder
 
         if (session is not null)
         {
-            GetNextGameBatch.SendAdded(session, 0, world.SubtreeSnapshot(obj.Id));
+            GetNextGameBatch.SendAdded(session, 0, world.SubtreeSnapshot(obj.Id) with { Prototypes = [] });
             session.Teams.Update();
         }
         return new PluginObject(obj);

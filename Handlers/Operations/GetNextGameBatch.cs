@@ -32,7 +32,8 @@ public sealed class GetNextGameBatch(Session session) : IOperationHandler
         var formats = new Dictionary<object, byte[]>();
         foreach (Player player in session.Players)
         {
-            if (audience?.Invoke(player) == false || !player.Knows(added)) continue;
+            if (audience is null ? !player.InWorld : !audience(player)) continue;
+            if (!player.Knows(added)) continue;
             object format = player.WorldFormat;
             if (!formats.TryGetValue(format, out byte[]? data))
                 formats[format] = data = player.WorldData(added);

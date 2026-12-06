@@ -7,7 +7,7 @@ namespace OpenKogama.Handlers.Operations;
 
 public sealed class UnregisterWorldObject(Session session) : IOperationHandler
 {
-    const int PrototypeGoneDelayMs = 3000;
+    const int PrototypeGoneDelayMs = 30000;
 
     public byte Code => (byte)OperationCode.UnregisterWorldObject;
 
