@@ -7,6 +7,8 @@ namespace OpenKogama.Handlers.Operations;
 
 public sealed class UnregisterWorldObject(Session session) : IOperationHandler
 {
+    const int PrototypeGoneDelayMs = 3000;
+
     public byte Code => (byte)OperationCode.UnregisterWorldObject;
 
     public void Handle(PhotonPeer peer, OperationRequest request)
@@ -58,16 +60,6 @@ public sealed class UnregisterWorldObject(Session session) : IOperationHandler
                 if (player.InWorld) player.Peer.Send(linkGone);
         }
 
-        foreach (int prototypeId in removedPrototypes)
-        {
-            var prototypeGone = new EventData((byte)EventCode.UnregisterPrototype)
-            {
-                Parameters = { [(byte)ParameterKey.WorldInventoryID] = prototypeId },
-            };
-            foreach (Player player in session.Players)
-                if (player.InWorld) player.Peer.Send(prototypeGone);
-        }
-
         var objectGone = new EventData((byte)EventCode.UnregisterWorldObject)
         {
             Parameters = { [(byte)ParameterKey.WorldObjectID] = objectId },
@@ -75,5 +67,20 @@ public sealed class UnregisterWorldObject(Session session) : IOperationHandler
         foreach (Player player in session.Players)
             if (player.Peer != except && player.InWorld)
                 player.Peer.Send(objectGone);
+
+        if (removedPrototypes.Count == 0) return;
+        Player[] audience = [.. session.Players.Where(player => player.InWorld)];
+        _ = Task.Delay(PrototypeGoneDelayMs).ContinueWith(_ =>
+        {
+            foreach (int prototypeId in removedPrototypes)
+            {
+                var prototypeGone = new EventData((byte)EventCode.UnregisterPrototype)
+                {
+                    Parameters = { [(byte)ParameterKey.WorldInventoryID] = prototypeId },
+                };
+                foreach (Player player in audience)
+                    if (player.InWorld) player.Peer.Send(prototypeGone);
+            }
+        });
     }
 }
