@@ -3,6 +3,7 @@ namespace OpenKogama.Api;
 public interface IServer
 {
     event Action<ChatMessage>? Chat;
+    event Action<CommandMessage>? CommandSent;
     event Action<IPlayer>? PlayerJoined;
     event Action<IPlayer>? PlayerLeft;
     event Action? Tick;
@@ -48,5 +49,9 @@ public interface IServer
     void AddIcon(string name, byte[] png);
     void Log(string text);
     void AddCommand(string name, Action<IPlayer, string[]> handler);
+    void AddCommand(string name, string description, Action<ICommandSender, string[]> handler);
+    ICommandSender ConsoleSender { get; }
+    bool RunCommand(string command);
+    bool RunCommand(ICommandSender sender, string command);
     IPluginStorage Storage(string name);
 }

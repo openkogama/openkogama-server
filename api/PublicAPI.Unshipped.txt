@@ -1,1 +1,17 @@
 #nullable enable
+OpenKogama.Api.CommandMessage
+OpenKogama.Api.CommandMessage.Cancel.get -> bool
+OpenKogama.Api.CommandMessage.Cancel.set -> void
+OpenKogama.Api.CommandMessage.CommandMessage(OpenKogama.Api.ICommandSender! sender, string! text) -> void
+OpenKogama.Api.CommandMessage.Sender.get -> OpenKogama.Api.ICommandSender!
+OpenKogama.Api.CommandMessage.Text.get -> string!
+OpenKogama.Api.CommandMessage.Text.set -> void
+OpenKogama.Api.ICommandSender
+OpenKogama.Api.ICommandSender.IsAdmin.get -> bool
+OpenKogama.Api.ICommandSender.Message(string! text, string? color = null) -> void
+OpenKogama.Api.ICommandSender.Name.get -> string!
+OpenKogama.Api.IServer.AddCommand(string! name, string! description, System.Action<OpenKogama.Api.ICommandSender!, string![]!>! handler) -> void
+OpenKogama.Api.IServer.CommandSent -> System.Action<OpenKogama.Api.CommandMessage!>?
+OpenKogama.Api.IServer.ConsoleSender.get -> OpenKogama.Api.ICommandSender!
+OpenKogama.Api.IServer.RunCommand(OpenKogama.Api.ICommandSender! sender, string! command) -> bool
+OpenKogama.Api.IServer.RunCommand(string! command) -> bool

@@ -97,6 +97,7 @@ var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchr
 void StartGame()
 {
     PluginHost.LoadAll("plugins", host.Sessions, host.Open, host.Release);
+    PluginHost.ListenToConsole();
     if (mixedClients) Console.WriteLine("mixed client versions enabled");
 
     server.Connected += peer => Console.WriteLine($"peer {peer.Id}: photon init done");

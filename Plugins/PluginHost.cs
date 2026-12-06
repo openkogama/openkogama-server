@@ -10,7 +10,7 @@ using OpenKogama.World;
 
 namespace OpenKogama.Plugins;
 
-public static class PluginHost
+public static partial class PluginHost
 {
     const byte ChatText = 5;
     const int TickMs = 1000;
@@ -178,6 +178,7 @@ public static class PluginHost
 
     public static void Tick()
     {
+        RunTyped();
         long now = Environment.TickCount64;
         if (Server.WatchesTriggers)
             foreach (Session session in Sessions)
@@ -199,33 +200,7 @@ public static class PluginHost
         return null;
     }
 
-    public static string? Chat(Session session, Player player, string text)
-    {
-        if (text.Trim() is "/plugins" or "!plugins")
-        {
-            PlayerOf(session, player).Message(PluginList());
-            return null;
-        }
-        if (text.Trim() is "/rules" or "!rules")
-        {
-            PluginPlayer reader = PlayerOf(session, player);
-            if (Rules.Count == 0) reader.Message("This server has not set any rules");
-            foreach (string rule in Rules) reader.Message(rule);
-            return null;
-        }
-        if (text.Trim() is not ("/reload" or "!reload")) return Server.OnChat(PlayerOf(session, player), text);
-
-        PluginPlayer me = PlayerOf(session, player);
-        if (!Admin(player))
-        {
-            me.Message("Only the server's admins can reload plugins");
-            return null;
-        }
-        int count = Reload();
-        me.Message($"{count} plugins reloaded");
-        Console.WriteLine($"{player.Username} reloaded {count} plugins");
-        return null;
-    }
+    public static string? Chat(Session session, Player player, string text) => Server.OnChat(PlayerOf(session, player), text);
 
     static string PluginList()
     {
@@ -375,7 +350,9 @@ public static class PluginHost
         public event Action<IPlayer, string>? Gesture;
         public event Action<IPlayer, string>? Animation;
 
-        readonly Dictionary<string, Action<IPlayer, string[]>> _commands = new(StringComparer.OrdinalIgnoreCase);
+        public event Action<CommandMessage>? CommandSent;
+
+        readonly Dictionary<string, Command> _commands = new(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string, PluginStorage> _storage = [];
 
         public ITemplates Templates { get; } = new PluginTemplates();
@@ -413,9 +390,41 @@ public static class PluginHost
 
         public void Log(string text) => Console.WriteLine($"plugin: {text}");
 
-        public void AddCommand(string name, Action<IPlayer, string[]> handler)
+        public void AddCommand(string name, Action<IPlayer, string[]> handler) =>
+            Add(new Command(CommandName(name), "", (sender, arguments) =>
+            {
+                if (sender is IPlayer player) handler(player, arguments);
+                else sender.Message($"{CommandName(name)} only works for players");
+            }, PlayersOnly: true));
+
+        public void AddCommand(string name, string description, Action<ICommandSender, string[]> handler) =>
+            Add(new Command(CommandName(name), description, handler));
+
+        void Add(Command command)
         {
-            lock (_commands) _commands[name.TrimStart('/')] = handler;
+            lock (_commands) _commands[command.Name] = command;
+        }
+
+        public ICommandSender ConsoleSender => TheConsole;
+
+        public bool RunCommand(string command) => RunCommand(TheConsole, command);
+
+        public bool RunCommand(ICommandSender sender, string command) => PluginHost.RunCommand(sender, command);
+
+        public Command? FindCommand(string name)
+        {
+            lock (_commands) return _commands.GetValueOrDefault(name);
+        }
+
+        public IReadOnlyList<Command> AllCommands()
+        {
+            lock (_commands) return [.. _commands.Values];
+        }
+
+        public bool OnCommand(CommandMessage message)
+        {
+            Raise(CommandSent, message);
+            return !message.Cancel;
         }
 
         public IPluginStorage Storage(string name)
@@ -430,24 +439,11 @@ public static class PluginHost
 
         public string? OnChat(IPlayer player, string text)
         {
-            if (Command(text) is (Action<IPlayer, string[]> handler, string[] arguments))
-            {
-                Guard(() => handler(player, arguments));
-                return null;
-            }
+            if ((text.StartsWith('/') || text.StartsWith('!')) && PluginHost.RunCommand(player, text)) return null;
 
             var message = new ChatMessage(player, text);
             Raise(Chat, message);
             return message.Cancel ? null : message.Text;
-        }
-
-        (Action<IPlayer, string[]>, string[])? Command(string text)
-        {
-            if (!text.StartsWith('/') && !text.StartsWith('!')) return null;
-            string[] parts = text[1..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length == 0) return null;
-            lock (_commands)
-                return _commands.TryGetValue(parts[0], out Action<IPlayer, string[]>? handler) ? (handler, parts[1..]) : null;
         }
 
         public void OnKilled(IPlayer victim, IPlayer killer)

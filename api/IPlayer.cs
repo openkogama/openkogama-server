@@ -2,12 +2,12 @@ using System.Numerics;
 
 namespace OpenKogama.Api;
 
-public interface IPlayer
+public interface IPlayer : ICommandSender
 {
     int Actor { get; }
     int ProfileId { get; }
     long? AccountId { get; }
-    string Name { get; }
+    new string Name { get; }
     string ClientVersion { get; }
     IWorld World { get; }
     int Xp { get; }
@@ -28,7 +28,7 @@ public interface IPlayer
     }
 
     bool Alive { get; }
-    bool IsAdmin { get; }
+    new bool IsAdmin { get; }
     Team Team { get; }
     AvatarItem Holding { get; }
     int? SoundEmitter { get; }
@@ -39,7 +39,7 @@ public interface IPlayer
     int AddXp(int amount);
     int AddGold(int amount);
     void Message(string text) => Message(text, null);
-    void Message(string text, string? color = null);
+    new void Message(string text, string? color = null);
     bool SendScriptMessage(string name, string data);
     void Say(string text);
     void Notify(string text, bool brief = false);
