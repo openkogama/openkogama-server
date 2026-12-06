@@ -53,6 +53,7 @@ public static class Pickup
 
     public static void Respawn(Session session, int pickupId, int actor)
     {
+        session.MarkPickupTaken(pickupId, session.NpcClock() + RespawnMs);
         SendState(session, pickupId, actor, PickupItemState.Pickup);
         SendState(session, pickupId, actor, PickupItemState.Counting);
 

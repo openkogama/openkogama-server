@@ -119,6 +119,7 @@ public sealed class Round(Session session)
             _ghosts.Clear();
         }
         Stats.Clear();
+        session.ResetNpcCoins();
         session.World.ClearRuntimeEvents();
 
         if (session.World.FindFirst(WorldObjectType.CubeModelTerrainFineGrained)?.PrototypeId is int id)

@@ -10,8 +10,20 @@ OpenKogama.Api.ICommandSender
 OpenKogama.Api.ICommandSender.IsAdmin.get -> bool
 OpenKogama.Api.ICommandSender.Message(string! text, string? color = null) -> void
 OpenKogama.Api.ICommandSender.Name.get -> string!
+OpenKogama.Api.INpc.Ammo.get -> int
+OpenKogama.Api.INpc.CanFire.get -> bool
+OpenKogama.Api.INpc.CollectsItems.get -> bool
+OpenKogama.Api.INpc.CollectsItems.set -> void
+OpenKogama.Api.INpc.EndlessAmmo.get -> bool
+OpenKogama.Api.INpc.EndlessAmmo.set -> void
+OpenKogama.Api.INpc.Fire(System.Numerics.Vector3 direction) -> bool
+OpenKogama.Api.INpc.GameCoins.get -> int
+OpenKogama.Api.INpc.TurnTo(System.Numerics.Vector3 direction, float seconds = 0.6) -> void
 OpenKogama.Api.IServer.AddCommand(string! name, string! description, System.Action<OpenKogama.Api.ICommandSender!, string![]!>! handler) -> void
 OpenKogama.Api.IServer.CommandSent -> System.Action<OpenKogama.Api.CommandMessage!>?
 OpenKogama.Api.IServer.ConsoleSender.get -> OpenKogama.Api.ICommandSender!
+OpenKogama.Api.IServer.NpcPickedUp -> System.Action<OpenKogama.Api.INpc!, OpenKogama.Api.IWorldObject!>?
 OpenKogama.Api.IServer.RunCommand(OpenKogama.Api.ICommandSender! sender, string! command) -> bool
 OpenKogama.Api.IServer.RunCommand(string! command) -> bool
+OpenKogama.Api.IWorld.Cast(System.Numerics.Vector3 origin, System.Numerics.Vector3 direction, float distance, float radius = 0.1) -> float?
+OpenKogama.Api.IWorld.PickupReady(int id) -> bool?

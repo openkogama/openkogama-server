@@ -20,6 +20,7 @@ public interface IServer
     event Action<IWorld, WorldLink, IPlayer?>? LinkRemoved;
     event Action<INpc, IPlayer?, float>? NpcDamaged;
     event Action<INpc, IPlayer?>? NpcKilled;
+    event Action<INpc, IWorldObject>? NpcPickedUp;
     event Action<IPlayer, Gesture>? PlayerGestured;
     event Action<IPlayer, AvatarAnimation>? PlayerAnimated;
     event Action<IPlayer, AvatarItem>? PlayerSwitchedItem;

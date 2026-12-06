@@ -84,6 +84,44 @@ sealed class PluginNpc(Session session, Npc npc) : INpc
 
     public void Aim(Vector3 direction) => npc.Aims.Enqueue(Vector3.Normalize(direction));
 
+    public bool Fire(Vector3 direction) => session.FireNpc(npc, direction);
+
+    public void TurnTo(Vector3 direction, float seconds = 0.6f) => session.TurnNpc(npc, direction, seconds);
+
+    public bool CanFire
+    {
+        get
+        {
+            if (!npc.Alive) return false;
+            if (npc.HeldItem == (int)AvatarItemType.HealRay) return npc.Arms.AmmoOf(AvatarItemType.HealRay) != 0;
+            lock (npc.Arms.Sync)
+                return Weapons.Of(npc.HeldItem) is WeaponSpec weapon && session.NpcClock() >= npc.Arms.ReadyAt && npc.Arms.AmmoOf(weapon.Item) != 0;
+        }
+    }
+
+    public int Ammo
+    {
+        get
+        {
+            lock (npc.Arms.Sync)
+                return npc.HeldItem is int item && (Weapons.Of(item) is not null || item == (int)AvatarItemType.HealRay) ? npc.Arms.AmmoOf((AvatarItemType)item) : 0;
+        }
+    }
+
+    public bool CollectsItems
+    {
+        get => npc.Arms.CollectsItems;
+        set => npc.Arms.CollectsItems = value;
+    }
+
+    public bool EndlessAmmo
+    {
+        get => npc.Arms.EndlessAmmo;
+        set => npc.Arms.EndlessAmmo = value;
+    }
+
+    public int GameCoins => npc.Arms.GameCoins;
+
     public bool Hold(IWorldObject weapon)
     {
         if (Pickup.Weapon(session, weapon.Id) is not { } pickup || Pickup.ItemOf(pickup) is not AvatarItemType item) return false;
@@ -128,7 +166,7 @@ sealed class PluginNpc(Session session, Npc npc) : INpc
     public void Jump(float holdSeconds = 0.5f)
     {
         npc.Puppet = false;
-        npc.JumpUntil = Environment.TickCount64 + (long)(Math.Max(0f, holdSeconds) * 1000f);
+        npc.JumpUntil = session.NpcClock() + (long)(Math.Max(0f, holdSeconds) * 1000f);
     }
 
     public void Teleport(Vector3 position, float? yaw = null)

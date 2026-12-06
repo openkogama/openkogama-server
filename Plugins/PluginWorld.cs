@@ -90,6 +90,11 @@ sealed class PluginWorld(Session session) : IWorld
 
     public bool? Toggled(int id) => session.Logic.Toggled(id);
 
+    public float? Cast(Vector3 origin, Vector3 direction, float distance, float radius = 0.1f) => session.Cast(origin, direction, distance, radius);
+
+    public bool? PickupReady(int id) =>
+        session.World.Find(id) is { Type: World.WorldObjectType.PickupItemSpawner or World.WorldObjectType.PickupCubeGun } ? session.PickupReady(id) : null;
+
     public bool SetToggled(int id, bool on) => session.Logic.SetToggled(id, on);
 
     public bool Press(int id) => session.Logic.Press(id);

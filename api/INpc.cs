@@ -41,6 +41,13 @@ public interface INpc
     void Shoot(Vector3 direction);
     void Shoot(Vector3 direction, float holdSeconds);
     void Aim(Vector3 direction);
+    bool Fire(Vector3 direction);
+    void TurnTo(Vector3 direction, float seconds = 0.6f);
+    bool CanFire { get; }
+    int Ammo { get; }
+    bool CollectsItems { get; set; }
+    bool EndlessAmmo { get; set; }
+    int GameCoins { get; }
     bool Hold(IWorldObject weapon);
     bool BecomeColossus(IWorldObject trigger);
     bool BecomeColossus(ColossusSize size);

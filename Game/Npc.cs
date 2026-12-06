@@ -49,6 +49,9 @@ public sealed class Npc(int actor, int avatarId, string name, float[] position, 
     public float EyeHeight => ColossusScale is float scale ? ColossusEye * scale : Size;
     public float AvatarScale => Size == 1f ? 1f : (Size < 1f ? ShrunkenSize : EnlargedSize) / Size;
     public NpcMode Mode { get; internal set; } = NpcMode.Playing;
+    public NpcArms Arms { get; } = new();
+    internal float FaceYaw { get; set; }
+    internal long FaceUntil { get; set; }
     public bool Alive => Mode == NpcMode.Playing;
 
     internal ConcurrentQueue<(int Actor, Interaction Interaction)> Hits { get; } = new();

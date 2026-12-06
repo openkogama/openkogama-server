@@ -281,6 +281,9 @@ public static partial class PluginHost
     public static void NpcKilled(Session session, Npc npc, Player? by) =>
         Server.OnNpcKilled(new PluginNpc(session, npc), by is null ? null : PlayerOf(session, by));
 
+    public static void NpcPickedUp(Session session, Npc npc, WorldObject pickup) =>
+        Server.OnNpcPickedUp(new PluginNpc(session, npc), new PluginObject(pickup));
+
     public static void Added(Session session, WorldObject obj, Player? by) =>
         Server.OnAdded(WorldOf(session), new PluginObject(obj), by is null ? null : PlayerOf(session, by));
 
@@ -337,6 +340,7 @@ public static partial class PluginHost
         public event Action<IWorld, WorldLink, IPlayer?>? LinkRemoved;
         public event Action<INpc, IPlayer?, float>? NpcDamaged;
         public event Action<INpc, IPlayer?>? NpcKilled;
+        public event Action<INpc, IWorldObject>? NpcPickedUp;
         public event Action<IPlayer, Gesture>? PlayerGestured;
         public event Action<IPlayer, AvatarAnimation>? PlayerAnimated;
         public event Action<IPlayer, AvatarItem>? PlayerSwitchedItem;
@@ -546,6 +550,12 @@ public static partial class PluginHost
         {
             foreach (Action<INpc, IPlayer?> handler in Handlers(NpcKilled))
                 Guard(() => handler(npc, by));
+        }
+
+        public void OnNpcPickedUp(INpc npc, IWorldObject pickup)
+        {
+            foreach (Action<INpc, IWorldObject> handler in Handlers(NpcPickedUp))
+                Guard(() => handler(npc, pickup));
         }
 
         static IEnumerable<T> Handlers<T>(T? handlers) where T : Delegate =>

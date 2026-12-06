@@ -42,7 +42,7 @@ public sealed partial class Session
     {
         int actor = Interlocked.Increment(ref _nextNpcActor);
         List<WorldObject> avatar = Avatar.Build(World, actor, World.RootId, _avatarPrototypes);
-        var npc = new Npc(actor, avatar[0].Id, name, [.. position], yaw) { Size = Math.Clamp(size, Npc.MinSize, Npc.MaxSize), Level = Math.Max(1, level), Parts = parts, Accessories = accessories };
+        var npc = new Npc(actor, avatar[0].Id, name, [.. position], yaw) { Size = Math.Clamp(size, Npc.MinSize, Npc.MaxSize), Level = Math.Max(1, level), Parts = parts, Accessories = accessories, LastStep = NpcClock() };
         float avatarScale = npc.AvatarScale;
         avatar[0].Position = [.. position];
         avatar[0].Rotation = npc.Rotation;
@@ -119,12 +119,18 @@ public sealed partial class Session
         float distance = path.Length();
         if (distance < SightRadius.X) return true;
 
-        CollisionWorld collision = Collision(Environment.TickCount64);
+        CollisionWorld collision = Collision(NpcClock());
         Vector3 direction = path / distance;
         for (float start = 0f; start < distance; start += SightStep)
             if (collision.Cast(from + direction * start, direction, SightRadius, MathF.Min(SightStep, distance - start)) is not null)
                 return false;
         return true;
+    }
+
+    public float? Cast(Vector3 origin, Vector3 direction, float distance, float radius)
+    {
+        if (direction.LengthSquared() < 1e-9f || !(distance > 0f)) return null;
+        return Collision(NpcClock()).Cast(origin, Vector3.Normalize(direction), new Vector3(MathF.Max(radius, 0.001f)), distance)?.Distance;
     }
 
     CollisionWorld Collision(long now)
@@ -210,14 +216,14 @@ public sealed partial class Session
     public void TickNpcs()
     {
         Npc[] npcs;
-        lock (_npcs)
-        {
-            if (_npcs.Count == 0) return;
-            npcs = [.. _npcs];
-        }
+        lock (_npcs) npcs = [.. _npcs];
+        bool flying;
+        lock (_projectiles) flying = _projectiles.Count > 0;
+        if (npcs.Length == 0 && !flying) return;
 
-        long now = Environment.TickCount64;
+        long now = NpcClock();
         CollisionWorld collision = Collision(now);
+        List<BodyTarget> bodies = Targets();
 
         foreach (Npc npc in npcs)
         {
@@ -226,6 +232,7 @@ public sealed partial class Session
                 Combat(npc, now);
                 if (npc.Mode == NpcMode.Hidden) npc.LastStep = now;
                 else Simulate(npc, collision, now);
+                Arm(npc, collision, bodies, now);
                 bool urgent = npc.Teleported || npc.StateChanged;
                 if (urgent || now - npc.LastSend >= NpcSendIntervalMs) SendNpc(npc, now);
                 SendSize(npc, now);
@@ -235,6 +242,15 @@ public sealed partial class Session
             {
                 TickErrors.Log($"npc {npc.Actor} {npc.Name}", error);
             }
+        }
+
+        try
+        {
+            StepProjectiles(collision, Targets(), now);
+        }
+        catch (Exception error)
+        {
+            TickErrors.Log("npc projectiles", error);
         }
     }
 
@@ -613,6 +629,7 @@ public sealed partial class Session
             npc.HeldItemData = null;
             npc.HeldItemChanged = true;
         }
+        if (npc.Arms.CollectsItems && npc.HeldItem is not null) Unequip(npc);
         npc.Target = null;
         npc.Position = [position.X, position.Y, position.Z];
         npc.Teleported = true;
@@ -651,19 +668,8 @@ public sealed partial class Session
             _ => KilledBy.Mutant,
         };
 
-    public void DamagePlayer(Player victim, int attackerActor, float damage, Vector3 impulse, KilledBy killedBy)
-    {
-        var hit = new Interaction(InteractionType.ProximityDamageAndImpulse, damage, impulse, killedBy);
-        victim.Peer.Send(new EventData((byte)EventCode.WorldObjectRPCEvent)
-        {
-            Parameters =
-            {
-                [(byte)ParameterKey.ActorNr] = attackerActor,
-                [(byte)ParameterKey.WorldObjectID] = victim.PlayAvatar,
-                [(byte)ParameterKey.WorldObjectRPCData] = new Dictionary<object, object?> { [(byte)0] = hit.ToBytes(victim.Build) },
-            },
-        });
-    }
+    public void DamagePlayer(Player victim, int attackerActor, float damage, Vector3 impulse, KilledBy killedBy) =>
+        HitPlayer(victim, attackerActor, new Interaction(InteractionType.ProximityDamageAndImpulse, damage, impulse, killedBy));
 
     Snapshot NpcSnapshot(Npc npc)
     {
@@ -706,13 +712,14 @@ public sealed partial class Session
                 else direction = Vector3.Normalize(away);
             }
             walking = direction != Vector3.Zero;
-            if (walking) npc.Yaw = MathF.Atan2(direction.X, direction.Z) * 180f / MathF.PI;
+            if (walking && now >= npc.FaceUntil) npc.Yaw = MathF.Atan2(direction.X, direction.Z) * 180f / MathF.PI;
             motor.Step(direction, alive && now < npc.JumpUntil);
             Damage(npc, motor.ImpactDamage, npc.Actor, KilledBy.Impact, now);
             Damage(npc, motor.SuffocationDamage, npc.Actor, KilledBy.Environmental, now);
             Effects(npc, now);
         }
 
+        if (now < npc.FaceUntil) npc.Yaw = npc.FaceYaw;
         if (npc.Alive && motor.IsStuck()) Kill(npc, KilledBy.Crushed, now);
 
         Vector3 position = motor.Position;
