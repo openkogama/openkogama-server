@@ -48,6 +48,7 @@ public interface IServer
     IReadOnlyList<SavedWorld> SavedWorlds { get; }
     IWorld? Open(int worldId, WorldMode mode = WorldMode.Play);
     void ForceAvatar(string name, AvatarSkin? skin);
+    bool ShowsXp { get; set; }
 
     void Broadcast(string text, string? color = null);
     void Notify(string text, bool brief = false);

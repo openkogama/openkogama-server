@@ -104,6 +104,7 @@ public static partial class PluginHost
         CustomContent.Clear();
         ClientScripts.ClearAdded();
         Themes.Reset();
+        Experience.Visible = true;
         Server = new PluginServer();
     }
 
@@ -411,6 +412,12 @@ public static partial class PluginHost
         public IReadOnlyList<IWorld> Worlds => [.. Sessions.Select(WorldOf)];
 
         public IReadOnlyList<SavedWorld> SavedWorlds => [.. Stores.Worlds.List().Select(world => new SavedWorld(world.Id, world.Name))];
+
+        public bool ShowsXp
+        {
+            get => Experience.Visible;
+            set => Experience.Visible = value;
+        }
 
         public void ForceAvatar(string name, AvatarSkin? skin)
         {

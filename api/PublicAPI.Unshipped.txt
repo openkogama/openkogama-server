@@ -112,3 +112,6 @@ static OpenKogama.Api.RayHit.operator ==(OpenKogama.Api.RayHit left, OpenKogama.
 ~override OpenKogama.Api.RayHit.Equals(object obj) -> bool
 ~override OpenKogama.Api.RayHit.ToString() -> string
 OpenKogama.Api.IScripts.AddFile(string! path) -> string?
+OpenKogama.Api.IPlayer.LeaveVehicle() -> bool
+OpenKogama.Api.IServer.ShowsXp.get -> bool
+OpenKogama.Api.IServer.ShowsXp.set -> void

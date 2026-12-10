@@ -60,6 +60,7 @@ public interface IPlayer : ICommandSender
     bool Hold(IWorldObject weapon);
     bool GiveLightningSpeed();
     bool EnterVehicle(IWorldObject vehicle);
+    bool LeaveVehicle();
     bool BecomeColossus(IWorldObject trigger);
     bool SetSkin(AvatarSkin? skin);
     bool Reauth(ReauthOptions options);

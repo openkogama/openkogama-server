@@ -18,13 +18,15 @@ public static class Experience
     const string AvatarMinute = "1MinXpRewardAvatarMode";
     static readonly TimeSpan Minute = TimeSpan.FromMinutes(1);
 
+    public static bool Visible { get; set; } = true;
+
     public static int Award(Session session, Player player, int amount, byte reason)
     {
         int total = Leveling.Grant(player.ProfileId, amount);
         ShowLevelGold(player, total);
         bool leveled = Leveling.LevelFor(total) != Leveling.LevelFor(total - amount);
         if (leveled) ShowLevel(session, player);
-        if (!player.ServerExperience) return total;
+        if (!player.ServerExperience || !Visible) return total;
 
         player.Peer.Send(new EventData((byte)EventCode.XPReward)
         {
