@@ -14,6 +14,8 @@ public static partial class ClientScripts
     static readonly object Sync = new();
     static readonly Dictionary<string, Dictionary<string, byte[]>> Added = new(StringComparer.Ordinal);
     static readonly Dictionary<string, byte[]> PluginFiles = new(StringComparer.Ordinal);
+    static readonly Dictionary<string, (string Path, long Length)> DiskFiles = new(StringComparer.Ordinal);
+    static readonly Dictionary<(string Path, long Length, DateTime Written), string> Hashed = [];
     static long _pluginBytes;
     static string _folder = "scripts";
     static DateTime _built = DateTime.MinValue;
@@ -89,7 +91,7 @@ public static partial class ClientScripts
     {
         get
         {
-            lock (Sync) return [.. PluginFiles.Keys.Order(StringComparer.Ordinal)];
+            lock (Sync) return [.. PluginFiles.Keys.Concat(DiskFiles.Keys).Distinct().Order(StringComparer.Ordinal)];
         }
     }
 
@@ -115,11 +117,40 @@ public static partial class ClientScripts
         return id;
     }
 
+    public static string? AddFile(string path)
+    {
+        FileInfo file = new(path);
+        if (!file.Exists) return null;
+        var known = (file.FullName, file.Length, file.LastWriteTimeUtc);
+        string? id;
+        lock (Sync) Hashed.TryGetValue(known, out id);
+        try
+        {
+            if (id is null)
+            {
+                using FileStream stream = new(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, FileOptions.SequentialScan);
+                id = Convert.ToHexStringLower(SHA256.HashData(stream));
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Console.WriteLine($"scripts: {path}: {error.Message}");
+            return null;
+        }
+        lock (Sync)
+        {
+            Hashed[known] = id;
+            DiskFiles[id] = (file.FullName, file.Length);
+        }
+        return id;
+    }
+
     public static bool RemoveFile(string id)
     {
         lock (Sync)
         {
-            if (!PluginFiles.Remove(id, out byte[]? data)) return false;
+            bool disk = DiskFiles.Remove(id);
+            if (!PluginFiles.Remove(id, out byte[]? data)) return disk;
             _pluginBytes -= data.Length;
             return true;
         }
@@ -128,6 +159,11 @@ public static partial class ClientScripts
     public static byte[]? FindFile(string id)
     {
         lock (Sync) return PluginFiles.GetValueOrDefault(id);
+    }
+
+    public static (string Path, long Length)? FindDisk(string id)
+    {
+        lock (Sync) return DiskFiles.TryGetValue(id, out (string Path, long Length) file) ? file : null;
     }
 
     public static string Manifest() => Current().Manifest;

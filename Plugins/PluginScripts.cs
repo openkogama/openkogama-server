@@ -15,5 +15,7 @@ sealed class PluginScripts : IScripts
 
     public string? AddFile(byte[] data) => ClientScripts.AddFile(data);
 
+    public string? AddFile(string path) => ClientScripts.AddFile(path);
+
     public bool RemoveFile(string id) => ClientScripts.RemoveFile(id);
 }

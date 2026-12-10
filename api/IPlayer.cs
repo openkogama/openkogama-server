@@ -52,6 +52,7 @@ public interface IPlayer : ICommandSender
     bool Teleport(Vector3 position, TeleportMethod method);
     bool PressLocally(int id);
     ICubeEdit EditTerrainLocally();
+    ICubeEdit EditModelLocally(int id);
     bool SetDataLocally(int id, string key, object value) => SetDataLocally(id, new Dictionary<string, object> { [key] = value });
     bool SetDataLocally(int id, IReadOnlyDictionary<string, object> values);
     bool Equip(AvatarItem item);

@@ -29,6 +29,7 @@ OpenKogama.Api.INpc.Overhead.get -> OpenKogama.Api.Overhead
 OpenKogama.Api.INpc.Overhead.set -> void
 OpenKogama.Api.INpc.TurnTo(System.Numerics.Vector3 direction, float seconds = 0.6) -> void
 OpenKogama.Api.INpc.Vehicle.get -> OpenKogama.Api.IWorldObject?
+OpenKogama.Api.IPlayer.EditModelLocally(int id) -> OpenKogama.Api.ICubeEdit!
 OpenKogama.Api.IPlayer.HoldingModel.get -> int?
 OpenKogama.Api.IPlayer.Overhead.get -> OpenKogama.Api.Overhead
 OpenKogama.Api.IPlayer.Overhead.set -> void
@@ -110,3 +111,4 @@ static OpenKogama.Api.RayHit.operator !=(OpenKogama.Api.RayHit left, OpenKogama.
 static OpenKogama.Api.RayHit.operator ==(OpenKogama.Api.RayHit left, OpenKogama.Api.RayHit right) -> bool
 ~override OpenKogama.Api.RayHit.Equals(object obj) -> bool
 ~override OpenKogama.Api.RayHit.ToString() -> string
+OpenKogama.Api.IScripts.AddFile(string! path) -> string?

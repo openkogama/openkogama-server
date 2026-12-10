@@ -38,6 +38,11 @@ public static partial class ScriptMessages
         return true;
     }
 
+    public static void Wake(string? token)
+    {
+        if (token is not null && Mailboxes.TryGetValue(token, out Mailbox? mailbox)) mailbox.Ready.Release();
+    }
+
     public static async Task<byte[]?> Poll(string? token)
     {
         if (token is null) return null;

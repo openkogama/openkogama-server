@@ -7,5 +7,6 @@ public interface IScripts
     bool Remove(string name);
     IReadOnlyList<string> Files { get; }
     string? AddFile(byte[] data);
+    string? AddFile(string path);
     bool RemoveFile(string id);
 }

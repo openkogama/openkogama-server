@@ -33,8 +33,12 @@ public static class Reauths
         if (origin.Key is string key) Launches[key] = token;
     }
 
-    public static (Origin Origin, Plan? Plan)? Resume(string? key) =>
-        key is not null && Launches.TryRemove(key, out string? token) ? Take(token) : null;
+    public static (Origin Origin, Plan? Plan)? Resume(string? key)
+    {
+        if (key is null || !Launches.TryRemove(key, out string? token)) return null;
+        Content.ScriptMessages.Wake(token);
+        return Take(token);
+    }
 
     public static int Left(Player player) =>
         player.Peer.Protocol == PhotonProtocol.Protocol15 || Find(player.Token) is not { } entry ? 0

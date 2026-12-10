@@ -77,6 +77,11 @@ sealed class PluginPlayer(Player player, Session session) : IPlayer
             ? new CubeEdit(session.World, session, terrain, player)
             : throw new InvalidOperationException("this world has no terrain");
 
+    public ICubeEdit EditModelLocally(int id) =>
+        session.World.Find(id)?.PrototypeId is int prototypeId && session.World.FindPrototype(prototypeId) is { } prototype
+            ? new CubeEdit(session.World, session, prototype, player)
+            : throw new InvalidOperationException($"object {id} has no cubes");
+
     public bool SetDataLocally(int id, IReadOnlyDictionary<string, object> values)
     {
         if (!player.InWorld || session.World.Find(id) is null || !player.Knows(session.World.SubtreeSnapshot(id))) return false;

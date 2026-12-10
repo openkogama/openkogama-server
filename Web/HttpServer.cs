@@ -73,6 +73,11 @@ public sealed class HttpServer(string prefix, WebApi api)
         ApiRequest call = new(request.HttpMethod, path, request.QueryString, request.ContentType, body.ToArray(),
             local, via, request.Headers["Content-Encoding"], forwarded ?? (tunneled ? null : remote),
             request.Headers["Origin"] ?? (request.Headers["Sec-Fetch-Site"] is "cross-site" or "same-site" ? "null" : null));
+        if (api.Stream(call) is { } download)
+        {
+            _ = Downloads.Send(request, response, download);
+            return;
+        }
         if (api.Waiting(call) is Task<ApiResponse> waiting)
         {
             waiting.ContinueWith(task =>

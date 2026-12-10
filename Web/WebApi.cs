@@ -56,6 +56,18 @@ public sealed class WebApi
         return Ready.IsCompleted || !NeedsPlugins(path, request.Method) ? null : Ready.ContinueWith(_ => Route(request));
     }
 
+    public Download? Stream(ApiRequest request)
+    {
+        string path = Regex.Replace(request.Path, "/{2,}", "/");
+        if (request.Method is not ("GET" or "HEAD") || !path.StartsWith("/api/scripts/") || Reauths.TokenOf(request.Query["key"]) is null) return null;
+        string id = path["/api/scripts/".Length..];
+        bool video = id.EndsWith(".mp4", StringComparison.Ordinal);
+        if (video) id = id[..^4];
+        string type = video ? "video/mp4" : "application/octet-stream";
+        if (ClientScripts.FindDisk(id) is { } disk) return new Download(disk.Path, null, disk.Length, type);
+        return video && ClientScripts.FindFile(id) is byte[] data ? new Download(null, data, data.Length, type) : null;
+    }
+
     static bool NeedsPlugins(string path, string method) =>
         path is "" or "/session" or "/api/templates" or "/api/content" or "/api/scripts" or "/api/admin/plugins/reload"
         || (path == "/api/worlds" && method == "POST")
