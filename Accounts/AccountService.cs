@@ -41,6 +41,7 @@ public sealed partial class AccountService(AccountStore store, ECDsa key, Func<s
 
     public HashSet<string> Origins { get; init; } = ["https://openkogama.org", "https://www.openkogama.org"];
     public Func<string?, string, Task<bool>>? Human { get; init; }
+    public GoogleSignIn? Google { get; init; }
     public MapSubmissions? Maps { get; init; }
     public PluginHub? Plugins { get; set; }
     public EventEntries? Events { get; set; }
@@ -54,6 +55,7 @@ public sealed partial class AccountService(AccountStore store, ECDsa key, Func<s
         var service = new AccountService(store, key, Mailer.FromEnvironment().SendAsync)
         {
             Human = Turnstile.FromEnvironment(),
+            Google = GoogleSignIn.FromEnvironment(),
             Maps = new MapSubmissions(Tunnel.Option(options, "maps") ?? "maps"),
         };
         service.Plugins = new PluginHub(store, new PluginStore(db), Tunnel.Option(options, "plugins") ?? "plugins", service.Allow);
@@ -155,13 +157,14 @@ public sealed partial class AccountService(AccountStore store, ECDsa key, Func<s
         ("POST", "/verify") => Confirm(body, source),
         ("POST", "/resend") => await ResendAsync(body, source),
         ("POST", "/login") => await LoginAsync(body, source),
+        ("POST", "/google") => await GoogleAsync(body, source),
         ("POST", "/reset") => await ResetAsync(body, source),
         ("POST", "/reset/confirm") => ConfirmReset(body, source),
         ("POST", "/me") => Me(body),
         ("POST", "/ticket") => Issue(body),
         ("POST", "/logout") => Logout(body),
         ("POST", "/terms") => AcceptTerms(body),
-        ("POST", "/delete") => DeleteAccount(body, source),
+        ("POST", "/delete") => await DeleteAccountAsync(body, source),
         ("POST", "/email") => await AddEmailAsync(body, source),
         ("POST", "/email/confirm") => await ConfirmEmailAsync(body, source),
         ("POST", "/launcher/code") => HandOff(body),
@@ -234,6 +237,42 @@ public sealed partial class AccountService(AccountStore store, ECDsa key, Func<s
         return Signed(account);
     }
 
+    async Task<Reply> GoogleAsync(JsonObject? body, string source)
+    {
+        if (Google is null) return Error(404, "not found");
+        if (!Allow("login " + source, 20, TenMinutes)) return TooMany();
+        if (await Google.CheckAsync(Text(body, "credential")) is not GoogleUser user) return Error(401, "google sign in failed, try again");
+        if (store.ByGoogle(user.Subject) is Account known) return Signed(known);
+
+        string? email = Email(user.Email);
+        Account? owner = email is null ? null : store.ByEmail(email);
+        if (owner is { Verified: true })
+        {
+            store.LinkGoogle(owner.Id, user.Subject);
+            Console.WriteLine($"accounts: {owner.Id} linked google");
+            return Signed(owner);
+        }
+
+        if (Text(body, "name") is not string name) return Ok(new JsonObject { ["choose"] = true });
+        if (!Allow("register " + source, 5, Hour)) return TooMany();
+        if (!NamePattern().IsMatch(name)) return Error(400, "a name has 3 to 20 letters, digits or _");
+        store.DropUnverified(UnverifiedLife);
+        if (owner is not null) store.Delete(owner.Id, owner.Email, EmailFor(owner));
+        if (store.ByName(name) is not null) return Error(409, "that name is taken");
+        long id;
+        try
+        {
+            id = store.Add(name, email, password: null, verified: true, google: user.Subject);
+        }
+        catch (SqliteException error) when (error.SqliteErrorCode == SqliteConstraint)
+        {
+            return Error(409, "that name is taken");
+        }
+        bool terms = Flag(body, "terms");
+        if (terms) store.AcceptTerms(id);
+        return Signed(new Account(id, name, email, null, true, user.Subject, terms));
+    }
+
     async Task<Reply> ResetAsync(JsonObject? body, string source)
     {
         if (!Allow("mail " + source, 5, Hour)) return TooMany();
@@ -293,7 +332,7 @@ public sealed partial class AccountService(AccountStore store, ECDsa key, Func<s
     static string EmailFor(Account account) => "email " + account.Id;
 
     Reply Me(JsonObject? body) => Text(body, "token") is string token && store.Session(token) is Account account
-        ? Ok(new JsonObject { ["name"] = account.Name, ["email"] = account.Email, ["terms"] = account.Terms })
+        ? Ok(new JsonObject { ["name"] = account.Name, ["email"] = account.Email, ["terms"] = account.Terms, ["password"] = account.Password is not null })
         : Error(401, "sign in again");
 
     Reply Issue(JsonObject? body)
@@ -316,11 +355,16 @@ public sealed partial class AccountService(AccountStore store, ECDsa key, Func<s
         return Ok(new JsonObject { ["terms"] = true });
     }
 
-    Reply DeleteAccount(JsonObject? body, string source)
+    async Task<Reply> DeleteAccountAsync(JsonObject? body, string source)
     {
         if (!Allow("login " + source, 20, TenMinutes)) return TooMany();
         if (Text(body, "token") is not string token || store.Session(token) is not Account account) return Error(401, "sign in again");
-        if (!Passwords.Verify(Text(body, "password") ?? "", account.Password ?? Decoy.Value)) return Error(401, "wrong password");
+        if (account.Password is null)
+        {
+            if (account.Google is null || Google is null || await Google.CheckAsync(Text(body, "credential")) is not { } user || user.Subject != account.Google)
+                return Error(401, "sign in with google again to confirm");
+        }
+        else if (!Passwords.Verify(Text(body, "password") ?? "", account.Password)) return Error(401, "wrong password");
         Plugins?.DeleteOwner(account.Id);
         store.Delete(account.Id, account.Email, EmailFor(account));
         lock (_handoffs)
