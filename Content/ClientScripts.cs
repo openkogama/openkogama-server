@@ -14,7 +14,7 @@ public static partial class ClientScripts
     static readonly object Sync = new();
     static readonly Dictionary<string, Dictionary<string, byte[]>> Added = new(StringComparer.Ordinal);
     static readonly Dictionary<string, byte[]> PluginFiles = new(StringComparer.Ordinal);
-    static readonly Dictionary<string, (string Path, long Length)> DiskFiles = new(StringComparer.Ordinal);
+    static readonly Dictionary<string, (string Path, long Length, DateTime Written)> DiskFiles = new(StringComparer.Ordinal);
     static readonly Dictionary<(string Path, long Length, DateTime Written), string> Hashed = [];
     static long _pluginBytes;
     static string _folder = "scripts";
@@ -82,6 +82,7 @@ public static partial class ClientScripts
         {
             Added.Clear();
             PluginFiles.Clear();
+            DiskFiles.Clear();
             _pluginBytes = 0;
             _built = DateTime.MinValue;
         }
@@ -140,7 +141,7 @@ public static partial class ClientScripts
         lock (Sync)
         {
             Hashed[known] = id;
-            DiskFiles[id] = (file.FullName, file.Length);
+            DiskFiles[id] = (file.FullName, file.Length, file.LastWriteTimeUtc);
         }
         return id;
     }
@@ -163,7 +164,11 @@ public static partial class ClientScripts
 
     public static (string Path, long Length)? FindDisk(string id)
     {
-        lock (Sync) return DiskFiles.TryGetValue(id, out (string Path, long Length) file) ? file : null;
+        (string Path, long Length, DateTime Written) file;
+        lock (Sync)
+            if (!DiskFiles.TryGetValue(id, out file)) return null;
+        FileInfo now = new(file.Path);
+        return now.Exists && now.Length == file.Length && now.LastWriteTimeUtc == file.Written ? (file.Path, file.Length) : null;
     }
 
     public static string Manifest() => Current().Manifest;

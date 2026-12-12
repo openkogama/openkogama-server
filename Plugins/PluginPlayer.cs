@@ -46,8 +46,8 @@ sealed class PluginPlayer(Player player, Session session) : IPlayer
     public int? HoldingModel =>
         session.World.Find(player.PlayAvatar)?.Runtime.Find(pair => pair.Key == "currentItem").Value is List<(string Key, PackedType Type, object Value)> item
         && item.Find(pair => pair.Key == "itemData").Value is List<(string Key, PackedType Type, object Value)> data
-        && data.Find(pair => pair.Key == "CubeModelId").Value is { } model
-            ? Convert.ToInt32(model)
+        && data.Find(pair => pair.Key == "CubeModelId").Value is int model
+            ? model
             : null;
 
     public int AddXp(int amount) => Experience.Award(session, player, amount, Experience.NoReason);

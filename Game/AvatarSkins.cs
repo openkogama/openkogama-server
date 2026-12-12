@@ -17,10 +17,10 @@ public static class AvatarSkins
         int avatar = Stores.Profiles.ActiveAvatar(player.ProfileId);
         List<AvatarPart> parts = skin is null
             ? Own(avatar)
-            : [.. skin.Parts.Select(part => new AvatarPart { Bone = part.Bone, Scale = part.Scale, Cubes = part.Cubes })];
-        List<WornAccessory> worn = skin is null
+            : AntiCheat.AvatarParts([.. skin.Parts.Select(part => new AvatarPart { Bone = part.Bone, Scale = part.Scale, Cubes = part.Cubes })]);
+        List<WornAccessory> worn = AntiCheat.WornAccessories(skin is null
             ? Stores.Profiles.Accessories(avatar)
-            : [.. (skin.Accessories ?? []).Select(item => new WornAccessory(item.Item, item.Slot, item.Offset, item.Scale))];
+            : [.. (skin.Accessories ?? []).Select(item => new WornAccessory(item.Item, item.Slot, item.Offset, item.Scale))]);
 
         HashSet<int> mine = [.. children.Select(child => (int)child.Value)];
         HashSet<int> used = [.. world.ToSnapshot().Objects.Where(obj => !mine.Contains(obj.Id)).Select(obj => obj.PrototypeId).OfType<int>()];

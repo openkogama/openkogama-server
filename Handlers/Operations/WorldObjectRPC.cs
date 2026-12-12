@@ -23,12 +23,14 @@ public sealed class WorldObjectRPC(Session session) : IOperationHandler
             session.Round.GhostHit(shooter, ghost, hit.Damage);
         }
 
-        if (session.For(peer) is Player attacker
-            && session.Players.FirstOrDefault(player => player.PlayAvatar == targetId) is { } victim && victim != attacker
-            && interactions.Exists(interaction => interaction.Damage > 0f))
+        if (session.For(peer) is Player attacker && interactions.Exists(interaction => interaction.Damage > 0f))
         {
-            if (victim.Team == attacker.Team && session.Teams.Active.Count > 1) return;
-            Plugins.PluginHost.Hit(session, victim, attacker);
+            if (session.Players.FirstOrDefault(player => player.PlayAvatar == targetId) is { } victim && victim != attacker)
+            {
+                if (victim.Team == attacker.Team && session.Teams.Active.Count > 1) return;
+                Plugins.PluginHost.Hit(session, victim, attacker);
+            }
+            else if (session.Teams.Active.Count > 1 && CarriesTeammate(targetId, attacker)) return;
         }
 
         session.HitNpc(targetId, peer.Id, interactions);
@@ -45,5 +47,12 @@ public sealed class WorldObjectRPC(Session session) : IOperationHandler
         };
         foreach (Player player in session.Players)
             if (player.InWorld) player.Peer.Send(evt);
+    }
+
+    bool CarriesTeammate(int targetId, Player attacker)
+    {
+        if (session.World.Find(targetId) is not { } target || !Vehicles.Types.Contains(target.Type)) return false;
+        HashSet<int> inside = [.. session.World.Subtree(targetId).Select(obj => obj.Id)];
+        return session.Players.Any(player => player != attacker && player.Team == attacker.Team && inside.Contains(player.PlayAvatar));
     }
 }

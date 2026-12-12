@@ -8,6 +8,7 @@ public sealed class Player(PhotonPeer peer, int actor, int avatarId)
     public int Actor => actor;
     public int AvatarId { get; set; } = avatarId;
     public int BuildAvatarId { get; set; } = -1;
+    public HashSet<int> DressedBodies { get; } = [];
     public Dictionary<int, int> ClassAvatars { get; } = [];
     public int ActiveSpawnRole { get; set; } = avatarId;
     public float[]? LastPosition { get; set; }
