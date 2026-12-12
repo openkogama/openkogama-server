@@ -8,9 +8,20 @@ public sealed record Download(string? Path, byte[]? Data, long Length, string Co
 public static class Downloads
 {
     const int Chunk = 81920;
+    const int MaxSending = 64;
+    static readonly TimeSpan Stall = TimeSpan.FromSeconds(30);
+    static int _sending;
 
     public static async Task Send(HttpListenerRequest request, HttpListenerResponse response, Download download)
     {
+        if (Interlocked.Increment(ref _sending) > MaxSending)
+        {
+            Interlocked.Decrement(ref _sending);
+            Busy(response);
+            return;
+        }
+        using var stall = new CancellationTokenSource();
+        using CancellationTokenRegistration abort = stall.Token.Register(response.Abort);
         try
         {
             long length = download.Length;
@@ -43,6 +54,7 @@ public static class Downloads
             {
                 int read = await source.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, left)));
                 if (read <= 0) break;
+                stall.CancelAfter(Stall);
                 await response.OutputStream.WriteAsync(buffer.AsMemory(0, read));
                 left -= read;
             }
@@ -57,6 +69,24 @@ public static class Downloads
             catch (Exception)
             {
             }
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _sending);
+        }
+    }
+
+    static void Busy(HttpListenerResponse response)
+    {
+        try
+        {
+            response.StatusCode = 503;
+            response.AddHeader("Retry-After", "5");
+            response.Close();
+        }
+        catch (Exception)
+        {
+            response.Abort();
         }
     }
 

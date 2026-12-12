@@ -6,8 +6,15 @@ namespace OpenKogama.Web;
 public sealed class HttpServer(string prefix, WebApi api)
 {
     const long MaxRemoteBody = 16 * 1024 * 1024;
+    const int MaxRequests = 256;
+    const int MaxPerClient = 16;
+    static readonly TimeSpan BodyTime = TimeSpan.FromMinutes(1);
+    static readonly TimeSpan SendTime = TimeSpan.FromMinutes(5);
 
     readonly HttpListener _listener = new() { Prefixes = { prefix } };
+    readonly SemaphoreSlim _gate = new(1, 1);
+    readonly Dictionary<string, int> _clients = [];
+    int _requests;
 
     public void Start() => _listener.Start();
 
@@ -18,28 +25,48 @@ public sealed class HttpServer(string prefix, WebApi api)
         while (true)
         {
             HttpListenerContext context = _listener.GetContext();
-            string path = context.Request.Url?.AbsolutePath ?? "/";
-
-            try
+            if (Interlocked.Increment(ref _requests) > MaxRequests)
             {
-                Serve(path, context.Request, context.Response);
+                Interlocked.Decrement(ref _requests);
+                context.Response.Abort();
+                continue;
             }
-            catch (Exception error)
+            _ = Task.Run(async () =>
             {
-                Console.WriteLine($"http: {path}: {error.Message}");
                 try
                 {
-                    context.Response.StatusCode = 500;
-                    context.Response.Close();
+                    await HandleAsync(context);
                 }
-                catch (Exception)
+                finally
                 {
+                    Interlocked.Decrement(ref _requests);
                 }
+            });
+        }
+    }
+
+    async Task HandleAsync(HttpListenerContext context)
+    {
+        string path = context.Request.Url?.AbsolutePath ?? "/";
+        try
+        {
+            await ServeAsync(path, context.Request, context.Response);
+        }
+        catch (Exception error)
+        {
+            try
+            {
+                Console.WriteLine($"http: {path}: {error.Message}");
+                context.Response.StatusCode = 500;
+                context.Response.Close();
+            }
+            catch (Exception)
+            {
             }
         }
     }
 
-    void Serve(string path, HttpListenerRequest request, HttpListenerResponse response)
+    async Task ServeAsync(string path, HttpListenerRequest request, HttpListenerResponse response)
     {
         response.AddHeader("Access-Control-Allow-Origin", "*");
         if (request.HttpMethod == "OPTIONS")
@@ -63,43 +90,79 @@ public sealed class HttpServer(string prefix, WebApi api)
         }
 
         bool local = IPAddress.IsLoopback(remote) && !tunneled && forwarded is null;
-        using var body = new MemoryStream();
-        if (request.HasEntityBody && !Read(request.InputStream, body, local ? long.MaxValue : MaxRemoteBody))
+        string client = via ?? (forwarded ?? remote).ToString();
+        if (!local && !Enter(client))
         {
-            response.StatusCode = 413;
-            response.Close();
+            response.Abort();
             return;
         }
-        ApiRequest call = new(request.HttpMethod, path, request.QueryString, request.ContentType, body.ToArray(),
-            local, via, request.Headers["Content-Encoding"], forwarded ?? (tunneled ? null : remote),
-            request.Headers["Origin"] ?? (request.Headers["Sec-Fetch-Site"] is "cross-site" or "same-site" ? "null" : null));
-        if (api.Stream(call) is { } download)
+        try
         {
-            _ = Downloads.Send(request, response, download);
-            return;
-        }
-        if (api.Waiting(call) is Task<ApiResponse> waiting)
-        {
-            waiting.ContinueWith(task =>
+            using var body = new MemoryStream();
+            if (request.HasEntityBody && !await ReadAsync(request.InputStream, body, local ? long.MaxValue : MaxRemoteBody, response))
             {
-                try
+                response.StatusCode = 413;
+                response.Close();
+                return;
+            }
+            ApiRequest call = new(request.HttpMethod, path, request.QueryString, request.ContentType, body.ToArray(),
+                local, via, request.Headers["Content-Encoding"], forwarded ?? (tunneled ? null : remote),
+                request.Headers["Origin"] ?? (request.Headers["Sec-Fetch-Site"] is "cross-site" or "same-site" ? "null" : null));
+            ApiResponse result;
+            await _gate.WaitAsync();
+            try
+            {
+                if (api.Stream(call) is { } download)
                 {
-                    Write(request, response, task.IsCompletedSuccessfully ? task.Result : new ApiResponse(500, null, []));
+                    _ = Downloads.Send(request, response, download);
+                    return;
                 }
-                catch (Exception)
+                if (api.Waiting(call) is Task<ApiResponse> waiting)
                 {
+                    _ = AnswerLaterAsync(request, response, waiting);
+                    return;
                 }
-            });
-            return;
+                result = api.Route(call);
+            }
+            finally
+            {
+                _gate.Release();
+            }
+            await SendAsync(request, response, result);
         }
-        Write(request, response, api.Route(call));
+        finally
+        {
+            if (!local) Leave(client);
+        }
     }
 
-    static bool Read(Stream input, MemoryStream body, long limit)
+    bool Enter(string client)
     {
+        lock (_clients)
+        {
+            _clients.TryGetValue(client, out int count);
+            if (count >= MaxPerClient) return false;
+            _clients[client] = count + 1;
+            return true;
+        }
+    }
+
+    void Leave(string client)
+    {
+        lock (_clients)
+        {
+            if (_clients[client] <= 1) _clients.Remove(client);
+            else _clients[client]--;
+        }
+    }
+
+    static async Task<bool> ReadAsync(Stream input, MemoryStream body, long limit, HttpListenerResponse response)
+    {
+        using var deadline = new CancellationTokenSource(BodyTime);
+        using CancellationTokenRegistration abort = deadline.Token.Register(response.Abort);
         byte[] buffer = new byte[81920];
         int read;
-        while ((read = input.Read(buffer)) > 0)
+        while ((read = await input.ReadAsync(buffer)) > 0)
         {
             if (body.Length + read > limit) return false;
             body.Write(buffer, 0, read);
@@ -107,14 +170,36 @@ public sealed class HttpServer(string prefix, WebApi api)
         return true;
     }
 
-    static void Write(HttpListenerRequest request, HttpListenerResponse response, ApiResponse result)
+    static async Task AnswerLaterAsync(HttpListenerRequest request, HttpListenerResponse response, Task<ApiResponse> waiting)
+    {
+        try
+        {
+            ApiResponse result;
+            try
+            {
+                result = await waiting;
+            }
+            catch (Exception)
+            {
+                result = new ApiResponse(500, null, []);
+            }
+            await SendAsync(request, response, result);
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    static async Task SendAsync(HttpListenerRequest request, HttpListenerResponse response, ApiResponse result)
     {
         if (Handlers.OperationRouter.Trace) Console.WriteLine($"http {request.HttpMethod} {request.Url?.PathAndQuery} {result.Status} {result.Body.Length}");
         response.StatusCode = result.Status;
         if (result.Location is not null) response.RedirectLocation = result.Location;
         if (result.ContentType is not null) response.ContentType = result.ContentType;
         response.ContentLength64 = result.Body.Length;
-        response.OutputStream.Write(result.Body);
+        using var deadline = new CancellationTokenSource(SendTime);
+        using CancellationTokenRegistration abort = deadline.Token.Register(response.Abort);
+        await response.OutputStream.WriteAsync(result.Body);
         response.Close();
     }
 
