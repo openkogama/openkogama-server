@@ -47,15 +47,15 @@ public static class ModelInventory
         return WorldSerializer.Write(new Snapshot([itemPrototype], [itemObject], [], []), runtime: false);
     }
 
-    public static Prototype? SinglePrototype(Item item)
+    public static Prototype? SinglePrototype(Item item, int maxCubes = int.MaxValue)
     {
         if (item.Category != ModelCategory) return null;
         try
         {
-            Snapshot snapshot = WorldSerializer.Read(item.Bytes, runtime: false);
+            Snapshot snapshot = WorldSerializer.Read(item.Bytes, runtime: false, maxCubes: maxCubes);
             return snapshot.Prototypes.Count == 1 ? snapshot.Prototypes[0] : null;
         }
-        catch (Exception error) when (error is FormatException or EndOfStreamException or ArgumentException or InvalidDataException)
+        catch (Exception error) when (error is FormatException or EndOfStreamException or ArgumentException or InvalidDataException or IndexOutOfRangeException)
         {
             return null;
         }

@@ -13,6 +13,7 @@ public sealed partial class Session
     const int NpcGapMs = NpcSendIntervalMs + Timing.TickMs;
     const int CollisionRefreshMs = 1000;
     const float SightStep = 8f;
+    const float MaxRay = 65536f;
     static readonly Vector3 SightRadius = new(0.1f);
     static readonly Vector3 RayRadius = new(0.02f);
     const int HolsterState = 1;
@@ -161,6 +162,7 @@ public sealed partial class Session
     {
         Vector3 path = to - from;
         float distance = path.Length();
+        if (!float.IsFinite(distance) || distance > MaxRay) return false;
         if (distance < SightRadius.X) return true;
 
         CollisionWorld collision = Collision(NpcClock());
@@ -173,23 +175,26 @@ public sealed partial class Session
 
     public float? Cast(Vector3 origin, Vector3 direction, float distance, float radius)
     {
-        if (direction.LengthSquared() < 1e-9f || !(distance > 0f)) return null;
-        return Collision(NpcClock()).Cast(origin, Vector3.Normalize(direction), new Vector3(MathF.Max(radius, 0.001f)), distance)?.Distance;
+        if (direction.LengthSquared() < 1e-9f || !(distance > 0f) || !float.IsFinite(distance) || !Finite(origin) || !Finite(direction)) return null;
+        return Collision(NpcClock()).Cast(origin, Vector3.Normalize(direction), new Vector3(MathF.Max(radius, 0.001f)), MathF.Min(distance, MaxRay))?.Distance;
     }
 
     public (Vector3 Point, Vector3 Normal, float Distance, int ObjectId, byte Material)? Raycast(Vector3 from, Vector3 to, IEnumerable<int>? ignore = null)
     {
         Vector3 path = to - from;
         float distance = path.Length();
-        if (distance < 1e-4f) return null;
+        if (distance < 1e-4f || !float.IsFinite(distance) || !Finite(from)) return null;
         HashSet<int>? skip = ignore is null ? null : [.. ignore.SelectMany(id => World.Subtree(id)).Select(obj => obj.Id)];
         CollisionWorld collision = Collision(Environment.TickCount64);
         Vector3 direction = path / distance;
+        distance = MathF.Min(distance, MaxRay);
         for (float start = 0f; start < distance; start += SightStep)
             if (collision.Cast(from + direction * start, direction, RayRadius, MathF.Min(SightStep, distance - start), skip) is { } hit)
                 return (hit.Point, hit.Normal, start + hit.Distance, hit.ObjectId, hit.Material);
         return null;
     }
+
+    static bool Finite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
 
     CollisionWorld Collision(long now)
     {

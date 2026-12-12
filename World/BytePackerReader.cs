@@ -5,7 +5,10 @@ namespace OpenKogama.World;
 
 public sealed class BytePackerReader(byte[] data)
 {
+    const int MaxDepth = 64;
+
     int _offset;
+    int _depth;
 
     public bool AtEnd => _offset >= data.Length;
 
@@ -79,17 +82,25 @@ public sealed class BytePackerReader(byte[] data)
 
     public List<(string Key, PackedType Type, object Value)> ReadPairs()
     {
-        int count = ReadCount();
-        var pairs = new List<(string, PackedType, object)>(count);
-
-        for (int i = 0; i < count; i++)
+        if (++_depth > MaxDepth) throw new InvalidDataException("BytePacker: hashtables nested too deep");
+        try
         {
-            string key = ReadString();
-            var type = (PackedType)ReadByte();
-            pairs.Add((key, type, ReadValue(type)));
-        }
+            int count = ReadCount();
+            var pairs = new List<(string, PackedType, object)>(count);
 
-        return pairs;
+            for (int i = 0; i < count; i++)
+            {
+                string key = ReadString();
+                var type = (PackedType)ReadByte();
+                pairs.Add((key, type, ReadValue(type)));
+            }
+
+            return pairs;
+        }
+        finally
+        {
+            _depth--;
+        }
     }
 
     object ReadValue(PackedType type) => type switch

@@ -16,6 +16,7 @@ public static class PlayerPackages
     public const int MaxBytes = 16 * 1024 * 1024;
     const int MaxItems = 500;
     const int MaxItemBytes = 1024 * 1024;
+    const int MaxModelCubes = 1_000_000;
     const int MaxSlots = 5000;
     const int MaxAccessories = 50;
     const int MaxNameLength = 100;
@@ -160,7 +161,7 @@ public static class PlayerPackages
         try
         {
             byte[] bytes = Convert.FromBase64String(data);
-            return ModelInventory.SinglePrototype(new Item { Category = ModelInventory.ModelCategory, Data = data }) is not null ? bytes : null;
+            return ModelInventory.SinglePrototype(new Item { Category = ModelInventory.ModelCategory, Data = data }, MaxModelCubes) is not null ? bytes : null;
         }
         catch (FormatException)
         {

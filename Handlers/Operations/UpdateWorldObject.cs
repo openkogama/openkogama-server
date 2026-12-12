@@ -7,6 +7,7 @@ namespace OpenKogama.Handlers.Operations;
 
 public sealed class UpdateWorldObject(Session session) : IOperationHandler
 {
+    const float MaxCoordinate = 1_000_000f;
 
     public byte Code => (byte)OperationCode.UpdateWorldObject;
 
@@ -70,8 +71,10 @@ public sealed class UpdateWorldObject(Session session) : IOperationHandler
         return [x, y, z, w];
     }
 
-    static float[]? Floats(OperationRequest request, params ParameterKey[] keys) =>
-        keys.All(key => request.Parameters.ContainsKey((byte)key))
-            ? [.. keys.Select(key => Convert.ToSingle(request[(byte)key]))]
-            : null;
+    static float[]? Floats(OperationRequest request, params ParameterKey[] keys)
+    {
+        if (!keys.All(key => request.Parameters.ContainsKey((byte)key))) return null;
+        float[] values = [.. keys.Select(key => Convert.ToSingle(request[(byte)key]))];
+        return values.All(value => float.IsFinite(value) && MathF.Abs(value) <= MaxCoordinate) ? values : null;
+    }
 }

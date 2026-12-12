@@ -99,7 +99,7 @@ public sealed class CubeModel
         return copy;
     }
 
-    public static CubeModel FromBytes(byte[] data)
+    public static CubeModel FromBytes(byte[] data, int maxCubes = int.MaxValue)
     {
         var model = new CubeModel();
         int offset = 0;
@@ -116,6 +116,7 @@ public sealed class CubeModel
             int row = Math.Max(cube[0] >> 2, 1);
             for (int j = 0; j < row; j++)
                 model._cubes[((short)(x + j), y, z)] = cube;
+            if (model._cubes.Count > maxCubes) throw new InvalidDataException("CubeModel: too many cubes");
         }
 
         return model;

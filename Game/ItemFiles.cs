@@ -42,7 +42,7 @@ public static class ItemFiles
 
     static (byte[] Data, Shape Shape, string? Name)? Clean(byte[] bytes, int author)
     {
-        if (WorldSerializer.ReadExact(bytes, runtime: false) is not Snapshot snapshot
+        if (WorldSerializer.ReadExact(bytes, runtime: false, MaxCubes * MaxPrototypes) is not Snapshot snapshot
             || snapshot.Objects.Count is 0 or > MaxObjects || snapshot.Prototypes.Count > MaxPrototypes
             || snapshot.Links.Count > 0 || snapshot.ObjectLinks.Count > 0)
             return null;

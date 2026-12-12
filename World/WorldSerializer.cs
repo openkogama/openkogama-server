@@ -68,14 +68,15 @@ public static class WorldSerializer
     public static byte[] Write(IReadOnlyList<Prototype> prototypes, IReadOnlyList<WorldObject> objects) =>
         Write(new Snapshot(prototypes, objects, [], []));
 
-    public static Snapshot Read(byte[] data, bool runtime = true, bool events = false) => Read(new BytePackerReader(data), runtime, events);
+    public static Snapshot Read(byte[] data, bool runtime = true, bool events = false, int maxCubes = int.MaxValue) =>
+        Read(new BytePackerReader(data), runtime, events, maxCubes);
 
-    public static Snapshot? ReadExact(byte[] data, bool runtime)
+    public static Snapshot? ReadExact(byte[] data, bool runtime, int maxCubes = int.MaxValue)
     {
         var reader = new BytePackerReader(data);
         try
         {
-            Snapshot snapshot = Read(reader, runtime);
+            Snapshot snapshot = Read(reader, runtime, maxCubes: maxCubes);
             return reader.AtEnd ? snapshot : null;
         }
         catch (Exception e) when (e is IndexOutOfRangeException or ArgumentException or InvalidDataException or NotSupportedException)
@@ -84,11 +85,15 @@ public static class WorldSerializer
         }
     }
 
-    static Snapshot Read(BytePackerReader reader, bool runtime, bool events = false)
+    static Snapshot Read(BytePackerReader reader, bool runtime, bool events = false, int maxCubes = int.MaxValue)
     {
         var prototypes = new List<Prototype>();
         for (int i = reader.ReadInt32(); i > 0; i--)
-            prototypes.Add(ReadPrototype(reader));
+        {
+            Prototype prototype = ReadPrototype(reader, maxCubes);
+            maxCubes -= prototype.Cubes.Count;
+            prototypes.Add(prototype);
+        }
 
         var objects = new List<WorldObject>();
         for (int i = reader.ReadInt32(); i > 0; i--)
@@ -125,14 +130,14 @@ public static class WorldSerializer
         writer.WriteBytes(cubes);
     }
 
-    static Prototype ReadPrototype(BytePackerReader reader)
+    static Prototype ReadPrototype(BytePackerReader reader, int maxCubes)
     {
         int id = reader.ReadInt32();
         float scale = reader.ReadSingle();
         int authorId = reader.ReadInt32();
         byte[] cubes = reader.ReadBytes(reader.ReadInt32());
 
-        return new Prototype(id, scale, authorId, CubeModel.FromBytes(cubes));
+        return new Prototype(id, scale, authorId, CubeModel.FromBytes(cubes, maxCubes));
     }
 
     static void WriteObject(BytePackerWriter writer, WorldObject obj, bool runtime)

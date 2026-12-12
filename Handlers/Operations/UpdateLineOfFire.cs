@@ -7,6 +7,8 @@ namespace OpenKogama.Handlers.Operations;
 
 public sealed class UpdateLineOfFire(Session session) : IOperationHandler
 {
+    const float MaxCoordinate = 1_000_000f;
+
     public byte Code => (byte)OperationCode.UpdateLineOfFire;
 
     public void Handle(PhotonPeer peer, OperationRequest request)
@@ -31,6 +33,8 @@ public sealed class UpdateLineOfFire(Session session) : IOperationHandler
     static Vector3? Vector(OperationRequest request, ParameterKey x, ParameterKey y, ParameterKey z) =>
         request.Parameters.TryGetValue((byte)x, out object? a) && request.Parameters.TryGetValue((byte)y, out object? b) && request.Parameters.TryGetValue((byte)z, out object? c)
         && a is float or double && b is float or double && c is float or double
-            ? new Vector3(Convert.ToSingle(a), Convert.ToSingle(b), Convert.ToSingle(c))
+        && new Vector3(Convert.ToSingle(a), Convert.ToSingle(b), Convert.ToSingle(c)) is var vector
+        && float.IsFinite(vector.X) && float.IsFinite(vector.Y) && float.IsFinite(vector.Z) && vector.Length() <= MaxCoordinate
+            ? vector
             : null;
 }
