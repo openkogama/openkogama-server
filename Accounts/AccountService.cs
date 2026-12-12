@@ -43,6 +43,7 @@ public sealed partial class AccountService(AccountStore store, ECDsa key, Func<s
     public Func<string?, string, Task<bool>>? Human { get; init; }
     public MapSubmissions? Maps { get; init; }
     public PluginHub? Plugins { get; set; }
+    public EventEntries? Events { get; set; }
 
     public static int Run(string[] options)
     {
@@ -56,6 +57,7 @@ public sealed partial class AccountService(AccountStore store, ECDsa key, Func<s
             Maps = new MapSubmissions(Tunnel.Option(options, "maps") ?? "maps"),
         };
         service.Plugins = new PluginHub(store, new PluginStore(db), Tunnel.Option(options, "plugins") ?? "plugins", service.Allow);
+        service.Events = new EventEntries(Tunnel.Option(options, "events") ?? "events", store, service.Allow);
         foreach (string origin in (Tunnel.Option(options, "origins") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             service.Origins.Add(origin);
         service.Serve(port);
@@ -102,7 +104,9 @@ public sealed partial class AccountService(AccountStore store, ECDsa key, Func<s
         }
         try
         {
-            if (request.HttpMethod == "POST" && path == "/maps/upload" && Maps is not null)
+            if (Events is not null && EventEntries.Handles(path))
+                reply = await Events.ServeAsync(request, path, SourceOf(request));
+            else if (request.HttpMethod == "POST" && path == "/maps/upload" && Maps is not null)
                 reply = await Maps.AcceptAsync(request, SourceOf(request));
             else if (Maps is not null && MapSubmissions.Queue(path))
             {
