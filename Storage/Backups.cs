@@ -10,10 +10,10 @@ public static class Backups
     {
         string build = typeof(Backups).Assembly.ManifestModule.ModuleVersionId.ToString();
         string marker = Path.Combine(folder, "build.txt");
-        if (!File.Exists(database) || (File.Exists(marker) && File.ReadAllText(marker) == build)) return;
 
         try
         {
+            if (!File.Exists(database) || (File.Exists(marker) && File.ReadAllText(marker) == build)) return;
             Directory.CreateDirectory(folder);
             string copy = Path.Combine(folder, $"server-{DateTime.UtcNow:yyyyMMdd-HHmmss}.db");
             using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = database }.ToString()))
