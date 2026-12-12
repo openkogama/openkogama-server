@@ -30,7 +30,7 @@ dotnet publish openkogama-server/openkogama-server.csproj -c Release -o app -p:U
 
 ## 2. Make a data folder
 
-The server reads its program files from `app` and keeps everything else in the folder it runs from: `server.json`, `server.db` with the worlds and profiles, downloaded asset bundles, `logs` and `plugins`. Make a folder such as `C:\OpenKogamaServer\data` or `/opt/openkogama/data` and put a `server.json` in it:
+The server reads its program files from `app` and keeps everything else in the folder it runs from: `server.json`, `server.db` with the worlds and profiles, `backups` with copies of it, downloaded asset bundles, `logs` and `plugins`. Make a folder such as `C:\OpenKogamaServer\data` or `/opt/openkogama/data` and put a `server.json` in it:
 
 ```json
 {
@@ -131,6 +131,6 @@ In the launcher, open Servers, click **Add server...** and enter your `https://`
 
 - Every nickname set in the launcher gets its own profile, with its own level, gold and avatars. There are no passwords yet, so anyone can join under any nickname, and players without a nickname share one profile.
 - So far only the 3.5.x builds have been tested on a remote server.
-- Back up `server.db` now and then. It holds every world and profile.
+- Back up `server.db` now and then. It holds every world and profile. The server also copies it into `backups` the first time a new version starts and keeps the last three copies.
 - Plugins go in the `plugins` folder inside the data folder, see the [README](README.md#plugins).
 - Want everyone to see it in the launcher? Add `"public": true` to `server.json` and restart the server. It shows under Public on the Servers tab within a minute.

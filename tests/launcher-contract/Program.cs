@@ -238,6 +238,11 @@ try
     int first = profiles.ForName("Nightus");
     Check(profiles.ForName("nightus") == first && profiles.ForName("Other") != first && profiles.Name(first) == "Nightus",
         "every nickname gets one profile, letter case aside");
+    string backups = Path.Combine(Path.GetTempPath(), "openkogama-contract-backups-" + Guid.NewGuid());
+    Backups.Make(accounts, backups);
+    Backups.Make(accounts, backups);
+    Check(Directory.GetFiles(backups, "server-*.db").Length == 1, "the database is copied once for every new server build");
+    Directory.Delete(backups, true);
     Check(new ServerInfo { PublicUrl = "https://example.com" }.Shared && !new ServerInfo().Shared, "accounts only on a public server");
     Stores.Profiles = profiles;
     using var central = ECDsa.Create(ECCurve.NamedCurves.nistP256);

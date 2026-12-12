@@ -139,9 +139,17 @@ public sealed partial class Session
 
     public void SaveEditedAvatar(Player player)
     {
+        int saved = 0;
         foreach ((int bodyId, int avatar) in BodyAvatars)
-            Stores.Profiles.SaveAvatar(avatar, Avatar.ReadParts(World, bodyId));
-        Console.WriteLine($"profile {player.ProfileId}: {BodyAvatars.Count} avatars saved");
+        {
+            List<AvatarPart> parts = Avatar.ReadParts(World, bodyId);
+            if (StartParts.TryGetValue(bodyId, out List<AvatarPart>? start))
+                parts = [.. parts.Where(part => !start.Exists(old => old.Bone == part.Bone && old.Scale == part.Scale && old.Cubes == part.Cubes))];
+            if (parts.Count == 0) continue;
+            Stores.Profiles.SaveAvatar(avatar, parts);
+            saved++;
+        }
+        Console.WriteLine($"profile {player.ProfileId}: {saved} of {BodyAvatars.Count} avatars saved");
     }
 
     public int AvatarOfBody(int bodyId, int profile) =>
@@ -241,6 +249,7 @@ public sealed partial class Session
             session.Bodies.Add(body[0].Id);
             session.BodyAvatars[body[0].Id] = avatar.Id;
             session.Dress(body[0].Id, avatar.Id);
+            session.StartParts[body[0].Id] = Avatar.ReadParts(world, body[0].Id);
         }
 
         return session;
@@ -248,6 +257,7 @@ public sealed partial class Session
 
     public List<int> Bodies { get; } = [];
     public Dictionary<int, int> BodyAvatars { get; } = [];
+    public Dictionary<int, List<AvatarPart>> StartParts { get; } = [];
 
     public bool SaveIfChanged(bool force = false)
     {

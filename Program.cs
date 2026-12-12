@@ -60,6 +60,7 @@ SessionLocator.GameServer = photonHost;
 SessionLocator.PublicUrl = publicBase;
 SessionLocator.EntryWorld = serverInfo.EntryWorld;
 
+Backups.Make("server.db", "backups");
 var database = new Database("server.db");
 Stores.Profiles = new SqliteProfileStore(database);
 Stores.Worlds = new SqliteWorldStore(database);
