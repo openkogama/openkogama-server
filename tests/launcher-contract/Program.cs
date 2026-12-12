@@ -230,8 +230,8 @@ try
     var arm = new CubeModel();
     arm.Apply([.. armCubes]);
     Check(AntiCheat.AvatarParts([new AvatarPart { Bone = "RArm", Scale = 50f, Cubes = Convert.ToBase64String(arm.ToBytes()) }])
-        is [{ Scale: 0.125f } kept] && CubeModel.FromBytes(kept.CubeData).Count == 1,
-        "an avatar part keeps the editor's cube size and only the cubes inside its editing box");
+        is [{ Scale: 0.125f } kept] && CubeModel.FromBytes(kept.CubeData).Count == 2,
+        "an avatar part keeps the editor's cube size and every cube, also the ones a modified client put outside the editing box");
     Check(AntiCheat.AccessoryScale(1000f) == 1.25f && AntiCheat.AccessoryScale(float.NaN) == 1f && AntiCheat.AccessoryOffset(-50f) == -0.8f,
         "accessories stay within the editor's size and height sliders");
     var profiles = new SqliteProfileStore(new Database(accounts, writeAhead: false));

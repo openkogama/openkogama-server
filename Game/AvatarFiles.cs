@@ -82,7 +82,7 @@ public static class AvatarFiles
     public static bool Valid(AvatarSkin skin)
     {
         HashSet<string> bones = [.. Avatar.Parts.Select(part => part.Bone)];
-        return skin.Parts is { Count: > 0 } && skin.Parts.All(part => bones.Contains(part.Bone) && AntiCheat.PartCubes(part.Bone, part.Cubes) is { Count: > 0 });
+        return skin.Parts is { Count: > 0 } && skin.Parts.All(part => bones.Contains(part.Bone) && AntiCheat.PartCubes(part.Cubes) is { Count: > 0 });
     }
 
     static void Write(int avatar, AvatarSkin skin, Func<int, int?> item)
