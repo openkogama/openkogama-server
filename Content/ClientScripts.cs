@@ -10,7 +10,7 @@ public static partial class ClientScripts
     const int TotalLimit = 16 << 20;
     const int FileCount = 1024;
     const long PluginFilesLimit = 256L << 20;
-    static readonly string[] Kinds = [".lua", ".png", ".jpg", ".jpeg", ".json", ".txt"];
+    static readonly string[] Kinds = [".lua", ".png", ".jpg", ".jpeg", ".json", ".txt", ".wav"];
     static readonly object Sync = new();
     static readonly Dictionary<string, Dictionary<string, byte[]>> Added = new(StringComparer.Ordinal);
     static readonly Dictionary<string, byte[]> PluginFiles = new(StringComparer.Ordinal);

@@ -25,17 +25,33 @@ public static class AvatarSkins
         HashSet<int> mine = [.. children.Select(child => (int)child.Value)];
         HashSet<int> used = [.. world.ToSnapshot().Objects.Where(obj => !mine.Contains(obj.Id)).Select(obj => obj.PrototypeId).OfType<int>()];
 
-        var reshapes = new List<(Prototype Prototype, byte[] Changes)>();
+        var reshapes = new List<(int Part, Prototype Prototype, byte[] Changes)>();
         foreach (AvatarPart part in parts)
         {
             if (children.Find(child => child.Key == part.Bone).Value is not int partId) continue;
             if (world.Find(partId)?.PrototypeId is not int prototypeId || world.FindPrototype(prototypeId) is not { } prototype) return false;
             if (session.AvatarPrototypes.Contains(prototypeId) || used.Contains(prototypeId) || prototype.Scale != part.Scale) return false;
-            reshapes.Add((prototype, prototype.Cubes.ChangesTo(CubeModel.FromBytes(part.CubeData))));
+            reshapes.Add((partId, prototype, prototype.Cubes.ChangesTo(CubeModel.FromBytes(part.CubeData))));
         }
 
         Player[] viewers = [.. session.Players.Where(other => other.InWorld && (other == player || other.Saw(player.Actor)))];
-        foreach ((Prototype prototype, byte[] changes) in reshapes)
+        Player[] builders = [.. viewers.Where(other => other != player && other.Mode == GameMode.Edit)];
+        foreach ((int partId, _, _) in reshapes)
+        {
+            var unowned = new EventData((byte)EventCode.TransferOwnership)
+            {
+                Parameters =
+                {
+                    [(byte)ParameterKey.WorldObjectID] = partId,
+                    [(byte)ParameterKey.OwnerActorNr] = 0,
+                    [(byte)ParameterKey.FinalizeTransform] = false,
+                },
+            };
+            foreach (Player builder in builders)
+                builder.Peer.Send(unowned);
+        }
+
+        foreach ((_, Prototype prototype, byte[] changes) in reshapes)
         {
             if (changes.Length == 0) continue;
             prototype.Cubes.Apply(changes);

@@ -127,7 +127,6 @@ public static partial class AntiCheat
 
     public static void Disown(GameWorld world)
     {
-        if (!Build) return;
         foreach (WorldObject obj in world.ToSnapshot().Objects.Where(obj => obj.Owner > 0))
             world.Modify(obj.Id, owned => owned.Owner = null);
     }

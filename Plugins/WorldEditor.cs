@@ -11,6 +11,11 @@ namespace OpenKogama.Plugins;
 
 sealed class WorldEditor(GameWorld world, Session? session) : IWorldBuilder
 {
+    const int SubtreeMs = 1000;
+    const int MaxSubtrees = 4096;
+
+    readonly Dictionary<int, (long At, Snapshot Snapshot)> _subtrees = [];
+
     public IReadOnlyList<IWorldObject> Objects => [.. world.ToSnapshot().Objects.Select(obj => new PluginObject(obj))];
 
     public IReadOnlyList<WorldLink> Links => [.. world.LinksOf(objectLink: false).Select(link => new WorldLink(link.Id, link.From, link.To, false))];
@@ -244,11 +249,24 @@ sealed class WorldEditor(GameWorld world, Session? session) : IWorldBuilder
             }))
             return false;
         if (session is null) return true;
-        Snapshot snapshot = world.SubtreeSnapshot(id);
+        Snapshot snapshot = Subtree(id);
         foreach (Player player in session.Players)
             if (player.InWorld && player.Knows(snapshot))
                 player.Peer.Send(Transform(id, at, turn, Timing.Stamp(player, Timing.TickMs), TransformPackage.Interpolate), reliable: false);
         return true;
+    }
+
+    Snapshot Subtree(int id)
+    {
+        long now = Environment.TickCount64;
+        lock (_subtrees)
+        {
+            if (_subtrees.TryGetValue(id, out var cached) && now - cached.At < SubtreeMs) return cached.Snapshot;
+            if (_subtrees.Count >= MaxSubtrees) _subtrees.Clear();
+            Snapshot snapshot = world.SubtreeSnapshot(id);
+            _subtrees[id] = (now, snapshot);
+            return snapshot;
+        }
     }
 
     static EventData Transform(int id, float[] position, float[] rotation, int time, TransformPackage type) => new((byte)EventCode.UpdateWorldObject)

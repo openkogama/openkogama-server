@@ -31,7 +31,7 @@ public static class Overheads
             if (npc.Overhead != Overhead.All) hidden.Add(Entry(npc.AvatarId, npc.Overhead));
         foreach (Player player in session.Players)
             if (player.Overhead != Overhead.All)
-                foreach (int avatar in player.ClassAvatars.Values.Append(player.AvatarId).Distinct())
+                foreach (int avatar in player.ClassAvatars.Values.Append(player.AvatarId).Append(player.BuildAvatarId).Where(id => id >= 0).Distinct())
                     hidden.Add(Entry(avatar, player.Overhead));
         return string.Join(' ', hidden);
     }

@@ -35,7 +35,7 @@ public sealed partial class Session
         Name = name;
         foreach (WorldObject obj in World.ToSnapshot().Objects)
             World.Modify(obj.Id, RuntimeDefaults.Reset);
-        if (play) AntiCheat.Disown(World);
+        AntiCheat.Disown(World);
         _avatarPrototypes = Avatar.AddPrototypes(World);
         AvatarClasses.AddPreviews(World);
         if (play) WorldMarkers.Hide(World);
@@ -204,6 +204,21 @@ public sealed partial class Session
         World.Remove(player.AvatarId);
         if (player.BuildAvatarId >= 0) World.Remove(player.BuildAvatarId);
         foreach (int role in player.ClassAvatars.Values) World.Remove(role);
+        foreach (WorldObject held in World.ToSnapshot().Objects.Where(obj => obj.Owner == player.Actor))
+        {
+            World.Modify(held.Id, obj => obj.Owner = null);
+            var released = new EventData((byte)EventCode.TransferOwnership)
+            {
+                Parameters =
+                {
+                    [(byte)ParameterKey.WorldObjectID] = held.Id,
+                    [(byte)ParameterKey.OwnerActorNr] = 0,
+                    [(byte)ParameterKey.FinalizeTransform] = false,
+                },
+            };
+            foreach (Player other in Players)
+                if (other.InWorld) other.Peer.Send(released);
+        }
     }
 
     public int[] AvatarPrototypes => _avatarPrototypes;
