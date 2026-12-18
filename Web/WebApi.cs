@@ -157,6 +157,7 @@ public sealed class WebApi
                 profile = Stores.Profiles.ForAccount(ticket.Account, ticket.Name);
                 nickname = ticket.Name;
                 account = SessionToken.Clean(ticket.Name);
+                FriendHints.Remember(profile, query["ticket"]!);
             }
             else if (remote && ServerInfo.Accounts == AccountMode.Online)
             {
@@ -327,7 +328,7 @@ public sealed class WebApi
 
         if (path.TrimEnd('/') == "/api/avatars/export")
         {
-            return int.TryParse(query["id"], out int id) && AvatarFiles.Export(id) is { } skin
+            return int.TryParse(query["id"], out int id) && AvatarFiles.Whole(ProfileOf(query), id) is { } skin
                 ? new ApiResponse(200, "application/json", Encoding.UTF8.GetBytes(skin.ToJson()))
                 : ApiResponse.NotFound;
         }

@@ -1,3 +1,4 @@
+using OpenKogama.Accounts;
 using OpenKogama.Game;
 using OpenKogama.Kogama;
 using OpenKogama.Photon;
@@ -36,6 +37,7 @@ public sealed class RequestFriendship(Session session, bool byName) : IOperation
 
         Friendship friendship = Stores.Friends.Request(player.ProfileId, target!.Value);
         peer.Send(new OperationResponse(request));
+        FriendHints.Pass(player.ProfileId, target.Value);
 
         var evt = new EventData((byte)EventCode.FriendRequest)
         {

@@ -55,6 +55,23 @@ public static class Tickets
         }
     }
 
+    public static Ticket? Seen(ECDsa key, string? ticket, TimeSpan age)
+    {
+        if (ticket?.IndexOf('.') is not > 0) return null;
+        int dot = ticket.IndexOf('.');
+        try
+        {
+            byte[] data = Base64Url.DecodeFromChars(ticket.AsSpan(0, dot));
+            if (!key.VerifyData(data, Base64Url.DecodeFromChars(ticket.AsSpan(dot + 1)), HashAlgorithmName.SHA256)) return null;
+            return JsonSerializer.Deserialize<Payload>(data, Json) is { } payload && payload.Iat + age.TotalSeconds >= DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+                ? new Ticket(payload.Jti, payload.Sub, payload.Name, payload.Aud) : null;
+        }
+        catch (Exception error) when (error is FormatException or JsonException or CryptographicException)
+        {
+            return null;
+        }
+    }
+
     public static ECDsa LoadOrCreate(string path)
     {
         var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);

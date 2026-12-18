@@ -13,7 +13,19 @@ public static class AvatarFiles
         if (AntiCheat.AvatarParts(Stores.Profiles.AvatarParts(avatar)) is not { } parts) return null;
         return new AvatarSkin(
             [.. parts.Select(part => new AvatarSkinPart(part.Bone, part.Scale, part.Cubes))],
-            [.. AntiCheat.WornAccessories(Stores.Profiles.Accessories(avatar)).Select(worn => new AvatarSkinAccessory(worn.Item, worn.Slot, worn.Offset, worn.Scale))]);
+            Worn(avatar));
+    }
+
+    static List<AvatarSkinAccessory> Worn(int avatar) =>
+        [.. AntiCheat.WornAccessories(Stores.Profiles.Accessories(avatar)).Select(worn => new AvatarSkinAccessory(worn.Item, worn.Slot, worn.Offset, worn.Scale))];
+
+    public static AvatarSkin? Whole(int profile, int avatar)
+    {
+        AvatarSkin? saved = Export(avatar);
+        if (saved is null && !Stores.Profiles.Avatars(profile).Any(own => own.Id == avatar)) return null;
+        return new AvatarSkin(
+            [.. AvatarSkins.Own(avatar).Select(part => saved?.Parts.FirstOrDefault(kept => kept.Bone == part.Bone) ?? new AvatarSkinPart(part.Bone, part.Scale, part.Cubes))],
+            Worn(avatar));
     }
 
     public static int? Import(int profile, byte[] file)
