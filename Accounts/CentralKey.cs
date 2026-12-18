@@ -21,6 +21,7 @@ public static class CentralKey
     public static void Start(string url, string cache)
     {
         if (Interlocked.Exchange(ref _started, 1) == 1) return;
+        FriendHints.Url = url;
         if (File.Exists(cache) && Load(File.ReadAllText(cache)) is ECDsa cached) Current = cached;
         _ = Task.Run(async () =>
         {

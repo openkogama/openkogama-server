@@ -45,6 +45,7 @@ public sealed partial class AccountService(AccountStore store, ECDsa key, Func<s
     public MapSubmissions? Maps { get; init; }
     public PluginHub? Plugins { get; set; }
     public EventEntries? Events { get; set; }
+    public Social? Social { get; set; }
 
     public static int Run(string[] options)
     {
@@ -60,6 +61,7 @@ public sealed partial class AccountService(AccountStore store, ECDsa key, Func<s
         };
         service.Plugins = new PluginHub(store, new PluginStore(db), Tunnel.Option(options, "plugins") ?? "plugins", service.Allow);
         service.Events = new EventEntries(Tunnel.Option(options, "events") ?? "events", store, service.Allow);
+        service.Social = new Social(store, new SocialStore(db), key, service.Allow, Mailer.FromEnvironment().SendAsync);
         foreach (string origin in (Tunnel.Option(options, "origins") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             service.Origins.Add(origin);
         service.Serve(port);
@@ -119,6 +121,8 @@ public sealed partial class AccountService(AccountStore store, ECDsa key, Func<s
                 }
                 reply = Maps.Manage(request, path);
             }
+            else if (Social is not null && Social.Handles(path))
+                reply = await Social.HandleAsync(request.HttpMethod, path, request.HttpMethod == "POST" ? await BodyAsync(request, Social.MaxBody) : null, SourceOf(request));
             else
                 reply = await HandleAsync(request.HttpMethod, path, request.HttpMethod == "POST" ? await BodyAsync(request) : null, SourceOf(request));
         }
@@ -366,6 +370,7 @@ public sealed partial class AccountService(AccountStore store, ECDsa key, Func<s
         }
         else if (!Passwords.Verify(Text(body, "password") ?? "", account.Password)) return Error(401, "wrong password");
         Plugins?.DeleteOwner(account.Id);
+        Social?.Forget(account.Id);
         store.Delete(account.Id, account.Email, EmailFor(account));
         lock (_handoffs)
             foreach (string code in _handoffs.Where(pair => pair.Value.Account.Id == account.Id).Select(pair => pair.Key).ToList())
@@ -484,12 +489,12 @@ public sealed partial class AccountService(AccountStore store, ECDsa key, Func<s
         return IPAddress.IsLoopback(remote) && !string.IsNullOrEmpty(forwarded) ? forwarded : remote.ToString();
     }
 
-    static async Task<JsonObject?> BodyAsync(HttpListenerRequest request)
+    static async Task<JsonObject?> BodyAsync(HttpListenerRequest request, int limit = MaxBody)
     {
-        var buffer = new byte[MaxBody + 1];
+        var buffer = new byte[limit + 1];
         int read = 0;
         while (read < buffer.Length && await request.InputStream.ReadAsync(buffer.AsMemory(read)) is int chunk and > 0) read += chunk;
-        return read is > 0 and <= MaxBody ? JsonNode.Parse(buffer.AsSpan(0, read)) as JsonObject : null;
+        return read > 0 && read <= limit ? JsonNode.Parse(buffer.AsSpan(0, read)) as JsonObject : null;
     }
 
     [GeneratedRegex("^[A-Za-z0-9_]{3,20}$")]

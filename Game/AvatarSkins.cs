@@ -79,7 +79,7 @@ public static class AvatarSkins
         return true;
     }
 
-    static List<AvatarPart> Own(int avatar)
+    public static List<AvatarPart> Own(int avatar)
     {
         List<AvatarPart> saved = Stores.Profiles.AvatarParts(avatar) ?? [];
         return [.. Avatar.Parts.Select(part => saved.Find(own => own.Bone == part.Bone && CubeModel.FromBytes(own.CubeData).Count > 0) ?? part)];
