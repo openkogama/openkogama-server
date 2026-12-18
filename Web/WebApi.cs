@@ -33,6 +33,7 @@ public sealed class WebApi
     const int AvatarImage = 1;
     const int MaxThumbnail = 2 * 1024 * 1024;
     const int SessionsPerMinute = 60;
+    const int Host = 1;
 
     public Func<int, GameMode, int, string?, string?, string> SessionJson { get; set; } = (_, _, _, _, _) => "{}";
     public AssetCache? Assets { get; set; }
@@ -226,6 +227,7 @@ public sealed class WebApi
             if (!request.Local || ServerInfo.Shared || P2p.Tunnel.Normalize(query["code"]) is not string code)
                 return new ApiResponse(403, null, []);
             TunnelGuests.Hosting(code);
+            if (query["ticket"] is { Length: > 0 } host) FriendHints.Remember(Host, host);
             if (ServerInfo.Accounts != AccountMode.Offline) CentralKey.Start(ServerInfo.AccountsUrl, "accounts.pub");
             return ApiResponse.Json("{}");
         }

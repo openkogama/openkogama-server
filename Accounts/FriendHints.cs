@@ -12,6 +12,8 @@ public static class FriendHints
 
     public static void Remember(int profile, string ticket) => TicketsOf[profile] = ticket;
 
+    public static bool Knows(int profile) => TicketsOf.ContainsKey(profile);
+
     public static void Pass(int profile, int other)
     {
         if (Url is not string url || !TicketsOf.TryGetValue(profile, out string? from) || !TicketsOf.TryGetValue(other, out string? to)) return;
