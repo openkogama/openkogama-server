@@ -255,6 +255,11 @@ try
     Check(Joined(optional.Route(Get("/session", ("mode", "play"), ("ticket", ticket)))) == (first, "Nightus"),
         "a ticket signs the account in and takes over the profile with its name");
     Check(optional.Route(Get("/session", ("mode", "play"), ("ticket", ticket))).Status == 403, "a ticket works only once");
+    var hosting = new WebApi { ServerInfo = new ServerInfo { Accounts = AccountMode.Offline }, SessionJson = (_, _, _, _, _) => "{}" };
+    ApiRequest host = Get("/api/tunnel/host", ("code", "JWXJFM"), ("ticket", ticket)) with { Method = "POST" };
+    Check(hosting.Route(host with { Local = false }).Status == 403 && !FriendHints.Knows(1), "only this computer says which account hosts");
+    Check(hosting.Route(host with { Local = true }).Status == 200 && FriendHints.Knows(1),
+        "the host's account is known, so friend requests with guests reach the friends list");
     Check(optional.Route(Get("/session", ("mode", "play"), ("ticket", Tickets.Issue(central, 78, "Other", "https://evil.example")))).Status == 403,
         "a ticket made for another server does not work here");
     Check(optional.Route(Get("/session", ("mode", "play"), ("name", "nightus"))).Status == 403, "a name that belongs to an account needs that account");
