@@ -30,7 +30,8 @@ public sealed class WorldObjectRPC(Session session) : IOperationHandler
                 if (victim.Team == attacker.Team && session.Teams.Active.Count > 1) return;
                 Plugins.PluginHost.Hit(session, victim, attacker);
             }
-            else if (session.Teams.Active.Count > 1 && CarriesTeammate(targetId, attacker)) return;
+            else if (Carries(targetId, player => player == attacker)
+                || session.Teams.Active.Count > 1 && Carries(targetId, player => player != attacker && player.Team == attacker.Team)) return;
         }
 
         session.HitNpc(targetId, peer.Id, interactions);
@@ -49,10 +50,10 @@ public sealed class WorldObjectRPC(Session session) : IOperationHandler
             if (player.InWorld) player.Peer.Send(evt);
     }
 
-    bool CarriesTeammate(int targetId, Player attacker)
+    bool Carries(int targetId, Func<Player, bool> who)
     {
         if (session.World.Find(targetId) is not { } target || !Vehicles.Types.Contains(target.Type)) return false;
         HashSet<int> inside = [.. session.World.Subtree(targetId).Select(obj => obj.Id)];
-        return session.Players.Any(player => player != attacker && player.Team == attacker.Team && inside.Contains(player.PlayAvatar));
+        return session.Players.Any(player => who(player) && inside.Contains(player.PlayAvatar));
     }
 }

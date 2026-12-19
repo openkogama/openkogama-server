@@ -14,6 +14,12 @@ public sealed class TriggerBox(Session session, bool entering) : IOperationHandl
         WorldObjectType.PickupMeleeWeapon, WorldObjectType.PickupCostume, WorldObjectType.PickupCustomGun,
     ];
 
+    static readonly HashSet<WorldObjectType> Pickups =
+    [
+        WorldObjectType.PickupItemSpawner, WorldObjectType.PickupCubeGun,
+        WorldObjectType.PickupMeleeWeapon, WorldObjectType.PickupCostume, WorldObjectType.PickupCustomGun,
+    ];
+
     public byte Code => (byte)(entering ? OperationCode.TriggerBoxEnter : OperationCode.TriggerBoxExit);
 
     public void Handle(PhotonPeer peer, OperationRequest request)
@@ -25,6 +31,7 @@ public sealed class TriggerBox(Session session, bool entering) : IOperationHandl
         WorldObject? obj = session.World.Find(objectId);
         Player? player = session.For(peer);
         if (obj is null || player is null) return;
+        if (entering && Pickups.Contains(obj.Type) && !Plugins.PluginHost.PickingUp(session, player, obj, (int?)Pickup.ItemOf(obj))) return;
         if (entering && Collectibles.Contains(obj.Type)) Plugins.PluginHost.Collected(session, player, obj);
 
         switch (obj.Type)

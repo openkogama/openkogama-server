@@ -77,10 +77,29 @@ sealed class PluginPlayer(Player player, Session session) : IPlayer
             ? new CubeEdit(session.World, session, terrain, player)
             : throw new InvalidOperationException("this world has no terrain");
 
-    public ICubeEdit EditModelLocally(int id) =>
-        session.World.Find(id)?.PrototypeId is int prototypeId && session.World.FindPrototype(prototypeId) is { } prototype
-            ? new CubeEdit(session.World, session, prototype, player)
-            : throw new InvalidOperationException($"object {id} has no cubes");
+    public ICubeEdit EditModelLocally(int id)
+    {
+        if (session.World.Find(id) is not { PrototypeId: int prototypeId } model || session.World.FindPrototype(prototypeId) is not { } prototype)
+            throw new InvalidOperationException($"object {id} has no cubes");
+        if (player.InWorld && player.Mode == GameMode.Edit && model.Owner != player.Actor && OnAvatar(model))
+            player.Peer.Send(new Photon.EventData((byte)Kogama.EventCode.TransferOwnership)
+            {
+                Parameters =
+                {
+                    [(byte)Kogama.ParameterKey.WorldObjectID] = id,
+                    [(byte)Kogama.ParameterKey.OwnerActorNr] = 0,
+                    [(byte)Kogama.ParameterKey.FinalizeTransform] = false,
+                },
+            });
+        return new CubeEdit(session.World, session, prototype, player);
+    }
+
+    bool OnAvatar(WorldObject part)
+    {
+        for (WorldObject? at = part; at is not null && at.Id != session.World.RootId; at = session.World.Find(at.ParentId))
+            if (at.Type is WorldObjectType.Avatar or WorldObjectType.BuildModeAvatar) return true;
+        return false;
+    }
 
     public bool SetDataLocally(int id, IReadOnlyDictionary<string, object> values)
     {

@@ -296,6 +296,13 @@ public static partial class PluginHost
 
     public static void SwitchedItem(Session session, Player player, int type) => Server.OnSwitchedItem(PlayerOf(session, player), ItemOf(type));
 
+    public static bool PickingUp(Session session, Player player, WorldObject pickup, int? type)
+    {
+        var attempt = new PickupAttempt(PlayerOf(session, player), new PluginObject(pickup), type is int known ? ItemOf(known) : AvatarItem.Unknown);
+        Server.OnPickupAttempted(attempt);
+        return !attempt.Cancel;
+    }
+
     public static void PickedUp(Session session, Player player, int? type) =>
         Server.OnPickedUp(PlayerOf(session, player), type is int known ? ItemOf(known) : AvatarItem.Unknown);
 
@@ -388,6 +395,7 @@ public static partial class PluginHost
         public event Action<IPlayer, AvatarAnimation>? PlayerAnimated;
         public event Action<IPlayer, AvatarItem>? PlayerSwitchedItem;
         public event Action<IPlayer, AvatarItem>? PlayerPickedUp;
+        public event Action<PickupAttempt>? PickupAttempted;
         public event Action<IPlayer, IWorldObject, bool>? PlayerTriggered;
         public event Action<CubeChanges>? CubesChanged;
         public event Action<IWorld, IWorldObject, IPlayer?>? ObjectMoved;
@@ -675,6 +683,12 @@ public static partial class PluginHost
         {
             foreach (Action<IPlayer, AvatarItem> handler in Handlers(PlayerSwitchedItem))
                 Guard(() => handler(player, item));
+        }
+
+        public void OnPickupAttempted(PickupAttempt attempt)
+        {
+            foreach (Action<PickupAttempt> handler in Handlers(PickupAttempted))
+                Guard(() => handler(attempt));
         }
 
         public void OnPickedUp(IPlayer player, AvatarItem item)

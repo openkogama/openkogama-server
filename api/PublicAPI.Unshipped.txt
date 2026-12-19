@@ -1,1 +1,9 @@
 #nullable enable
+OpenKogama.Api.IServer.PickupAttempted -> System.Action<OpenKogama.Api.PickupAttempt!>?
+OpenKogama.Api.PickupAttempt
+OpenKogama.Api.PickupAttempt.Cancel.get -> bool
+OpenKogama.Api.PickupAttempt.Cancel.set -> void
+OpenKogama.Api.PickupAttempt.Item.get -> OpenKogama.Api.AvatarItem
+OpenKogama.Api.PickupAttempt.Pickup.get -> OpenKogama.Api.IWorldObject!
+OpenKogama.Api.PickupAttempt.PickupAttempt(OpenKogama.Api.IPlayer! player, OpenKogama.Api.IWorldObject! pickup, OpenKogama.Api.AvatarItem item) -> void
+OpenKogama.Api.PickupAttempt.Player.get -> OpenKogama.Api.IPlayer!
