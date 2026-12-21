@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Numerics;
 using OpenKogama.World;
 
@@ -47,7 +48,7 @@ sealed class CollisionWorld
     }
 
     readonly List<Body> _bodies;
-    readonly Dictionary<(int Body, int X, int Y, int Z), CubeData?> _cubes = [];
+    readonly ConcurrentDictionary<(int Body, int X, int Y, int Z), CubeData?> _cubes = new();
 
     CollisionWorld(List<Body> bodies, float gravity, float bottom, float? waterLevel, bool lethalWater)
     {
@@ -312,7 +313,8 @@ sealed class CollisionWorld
 
     CubeData? Cube(Body body, int x, int y, int z)
     {
-        if (_cubes.TryGetValue((body.Index, x, y, z), out CubeData? known)) return known;
+        var key = (body.Index, x, y, z);
+        if (_cubes.TryGetValue(key, out CubeData? known)) return known;
         CubeData? data = null;
         if (body.Cubes.Get(x, y, z) is { } cube)
         {
@@ -327,8 +329,7 @@ sealed class CollisionWorld
             }
             data = new CubeData(cube, HiddenSides(body, x, y, z, cube), local, world);
         }
-        _cubes[(body.Index, x, y, z)] = data;
-        return data;
+        return _cubes.GetOrAdd(key, data);
     }
 
     static byte HiddenSides(Body body, int x, int y, int z, byte[] cube)
