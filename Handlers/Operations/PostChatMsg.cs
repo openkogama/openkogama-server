@@ -12,11 +12,13 @@ public sealed class PostChatMsg(Session session) : IOperationHandler
     {
         if (session.For(peer) is not Player sender) return;
 
-        if (AntiCheat.Chat(sender, PhotonValues.Table(request[(byte)ParameterKey.GameMsgData])) is not { } data
-            || !Plugins.PluginHost.Chat(session, sender, data)) return;
-
         int type = request[(byte)ParameterKey.GameMsgType] is { } value ? Convert.ToInt32(value) : 0;
-        ServerChat.Relay(session, sender, ServerChat.KindOf(sender, type), data);
+        ChatKind kind = ServerChat.KindOf(sender, type);
+
+        if (AntiCheat.Chat(sender, PhotonValues.Table(request[(byte)ParameterKey.GameMsgData])) is not { } data
+            || !Plugins.PluginHost.Chat(session, sender, data, kind)) return;
+
+        ServerChat.Relay(session, sender, kind, data);
         Console.WriteLine($"{sender.Username}: {data.GetValueOrDefault(Legacy.SendChatMsg.Text)}");
     }
 }

@@ -1,4 +1,11 @@
 #nullable enable
+OpenKogama.Api.ChatChannel
+OpenKogama.Api.ChatChannel.Everyone = 0 -> OpenKogama.Api.ChatChannel
+OpenKogama.Api.ChatChannel.Nearby = 2 -> OpenKogama.Api.ChatChannel
+OpenKogama.Api.ChatChannel.Team = 1 -> OpenKogama.Api.ChatChannel
+OpenKogama.Api.ChatMessage.Channel.get -> OpenKogama.Api.ChatChannel
+OpenKogama.Api.ChatMessage.ChatMessage(OpenKogama.Api.IPlayer! player, string! text, OpenKogama.Api.ChatChannel channel) -> void
+OpenKogama.Api.IPlayer.SayTo(OpenKogama.Api.IPlayer! recipient, string! text, OpenKogama.Api.ChatChannel channel = OpenKogama.Api.ChatChannel.Everyone) -> void
 OpenKogama.Api.IServer.PickupAttempted -> System.Action<OpenKogama.Api.PickupAttempt!>?
 OpenKogama.Api.PickupAttempt
 OpenKogama.Api.PickupAttempt.Cancel.get -> bool

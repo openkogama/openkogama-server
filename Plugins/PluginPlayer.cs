@@ -13,6 +13,9 @@ sealed class PluginPlayer(Player player, Session session) : IPlayer
     const byte DriverSeat = 0;
     const int PlayingMode = 1;
 
+    internal Player Raw => player;
+    internal Session Session => session;
+
     public int Actor => player.Actor;
     public int ProfileId => player.ProfileId;
     public long? AccountId => Stores.Profiles.Account(player.ProfileId);
@@ -59,6 +62,12 @@ sealed class PluginPlayer(Player player, Session session) : IPlayer
     public bool SendScriptMessage(string name, string data) => ScriptMessages.Send(player.Token, name, data);
 
     public void Say(string text) => ServerChat.Say(session, player, text);
+
+    public void SayTo(IPlayer recipient, string text, ChatChannel channel = ChatChannel.Everyone)
+    {
+        if (recipient is not PluginPlayer target || target.Session != session) return;
+        ServerChat.RelayTo(target.Raw, player, (ChatKind)(int)channel, text);
+    }
 
     public void Notify(string text, bool brief = false) => ServerChat.Notify(player, text, brief);
 

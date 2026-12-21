@@ -45,6 +45,23 @@ public static class ServerChat
         }
     }
 
+    public static void RelayTo(Player recipient, Player speaker, ChatKind kind, string text)
+    {
+        if (!recipient.InWorld) return;
+        if (recipient.Peer.Protocol == PhotonProtocol.Protocol15)
+        {
+            recipient.Peer.Send(Chat2012(speaker.Actor, text));
+            return;
+        }
+        int type = !recipient.ChatKinds ? SendChatMsg.ChatMessage : kind switch
+        {
+            ChatKind.Team => TeamMessage,
+            ChatKind.Nearby => NearbyMessage,
+            _ => SendChatMsg.ChatMessage,
+        };
+        recipient.Peer.Send(GameMessage(type, Line(speaker, text)));
+    }
+
     public static void Message(Player player, string text, string? color = null)
     {
         if (!player.RichText) text = RichTextTags.Replace(text, "");
