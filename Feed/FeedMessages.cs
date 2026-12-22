@@ -95,6 +95,7 @@ enum FeedTrait : byte
     Ports = 21,
     Part = 22,
     Faded = 23,
+    Count = 24,
 }
 
 enum FeedZone : byte

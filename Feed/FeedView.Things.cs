@@ -99,6 +99,12 @@ sealed partial class FeedView
         bool hidden = session.Play && _hiders.TryGetValue(obj.Id, out List<int>? hiders) && hiders.All(_unpowered.Contains);
         Foe? foe = session.Foes.Find(obj.Id) ?? (FeedThings.IsModel(obj) ? session.Foes.Find(obj.ParentId) : null);
         FeedThing thing = FeedThings.Of(obj, session.World, session.Play && _unpowered.Contains(obj.Id), hidden, !_taken.Contains(obj.Id), _seats.GetValueOrDefault(obj.Id), me.Level, foe, !session.Play);
+        if (obj.Type == WorldObjectType.CountingCube)
+        {
+            using var writer = new FeedWriter();
+            writer.Write(session.Logic.Count(obj));
+            thing.Traits.Add((FeedTrait.Count, writer.ToArray()));
+        }
         if (Faded(obj.Id) is > 0f and var faded)
         {
             using var writer = new FeedWriter();

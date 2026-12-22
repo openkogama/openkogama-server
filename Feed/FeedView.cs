@@ -130,6 +130,10 @@ sealed partial class FeedView(Session session, Player me, FeedSelf self, Action<
                 Unseated(Number(data, ParameterKey.WorldObjectID));
                 break;
 
+            case EventCode.CountingCubeUpdateEvent:
+                Refresh(Number(data, ParameterKey.WorldObjectID));
+                break;
+
             case EventCode.PickupItemStateChange:
                 Picked(Number(data, ParameterKey.WorldObjectID), Number(data, ParameterKey.PickupItemState) == (int)PickupItemState.Listening);
                 break;

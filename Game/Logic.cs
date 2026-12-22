@@ -680,7 +680,7 @@ public sealed class Logic(Session session)
 
     static int StartingValue(WorldObject obj) => obj.Data.Find(pair => pair.Key == "startingValue").Value as int? ?? 0;
 
-    int Count(WorldObject obj)
+    public int Count(WorldObject obj)
     {
         lock (_sync)
         {
