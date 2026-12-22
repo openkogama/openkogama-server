@@ -22,6 +22,7 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <OutputType Condition="'$(Windowless)' == 'true'">WinExe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>OpenKogama</RootNamespace>
     <ImplicitUsings>enable</ImplicitUsings>
