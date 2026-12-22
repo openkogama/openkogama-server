@@ -15,7 +15,9 @@ sealed partial class FeedView(Session session, Player me, FeedSelf self, Action<
         _unpowered = unpowered;
         Welcome();
         send(FeedMaterials.Message);
+        if (Building) Catalogue();
         Add(world);
+        if (Building) Wires(true);
         Broke(world.RuntimeEvents);
         Sky();
         Meet();
@@ -63,16 +65,20 @@ sealed partial class FeedView(Session session, Player me, FeedSelf self, Action<
                 Glide(Number(data, ParameterKey.WorldObjectID), data);
                 break;
 
-            case EventCode.TransferOwnership when data[(byte)ParameterKey.FinalizeTransform] is true:
-                Refresh(Number(data, ParameterKey.WorldObjectID));
+            case EventCode.TransferOwnership when data[(byte)ParameterKey.FinalizeTransform] is true || Building && Number(data, ParameterKey.OwnerActorNr) == 0:
+                Settled(Number(data, ParameterKey.WorldObjectID));
                 break;
 
             case EventCode.GetGameBatch when data[(byte)ParameterKey.Data] is byte[] batch && data[(byte)ParameterKey.QueryType] is (byte)QueryType.AddToGameWorld:
-                Add(WorldSerializer.Read(batch, events: true));
+                Snapshot added = WorldSerializer.Read(batch, events: true);
+                if (added.Objects.Count > 0 && Number(data, ParameterKey.ActorNr) == me.Actor) Fresh ??= added.Objects[0].Id;
+                Add(added);
+                if (Building) Wires(false);
                 break;
 
             case EventCode.CloneWorldObjectTree when data[(byte)ParameterKey.WorldObjectIDs] is int[] { Length: 2 } cloned:
                 Add(session.World.SubtreeSnapshot(cloned[1]));
+                if (Building) Wires(false);
                 break;
 
             case EventCode.UnregisterWorldObject:
@@ -105,6 +111,11 @@ sealed partial class FeedView(Session session, Player me, FeedSelf self, Action<
 
             case EventCode.AddObjectLink or EventCode.RemoveObjectLink:
                 Linked();
+                if (Building) Wires(false);
+                break;
+
+            case EventCode.AddLink or EventCode.RemoveLink when Building:
+                Wires(false);
                 break;
 
             case EventCode.SpawnVehicleWithDriver:

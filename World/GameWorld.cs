@@ -187,6 +187,54 @@ public sealed class GameWorld
         }
     }
 
+    public Snapshot Around(int id)
+    {
+        lock (_sync)
+        {
+            List<WorldObject> objects = Subtree(id);
+            var ids = objects.Select(obj => obj.Id).ToHashSet();
+            bool Touches(Link link) => ids.Contains(link.From) || ids.Contains(link.To);
+            return new Snapshot(UsedPrototypes(objects), objects, _links.FindAll(Touches), _objectLinks.FindAll(Touches));
+        }
+    }
+
+    public Snapshot PutBack(Snapshot removed)
+    {
+        lock (_sync)
+        {
+            Dictionary<int, int> ids = removed.Objects.ToDictionary(obj => obj.Id, obj => _byId.ContainsKey(obj.Id) ? _nextObjectId++ : obj.Id);
+            List<Prototype> prototypes = [.. removed.Prototypes.Where(prototype => _prototypes.TryAdd(prototype.Id, prototype))];
+            List<WorldObject> objects = [.. removed.Objects.Select(obj => new WorldObject
+            {
+                Id = ids[obj.Id],
+                ParentId = ids.TryGetValue(obj.ParentId, out int parent) ? parent : _byId.ContainsKey(obj.ParentId) ? obj.ParentId : RootId,
+                ItemId = obj.ItemId,
+                Type = obj.Type,
+                Position = [.. obj.Position],
+                Rotation = [.. obj.Rotation],
+                Scale = [.. obj.Scale],
+                Data = BlueprintMaps.Remap(obj.Data, ids),
+                PreviewOwner = obj.PreviewOwner,
+                Runtime = [.. obj.Runtime],
+            })];
+            objects.ForEach(Store);
+            return new Snapshot(prototypes, objects, PutBack(removed.Links, _links, ids, ref _nextLinkId), PutBack(removed.ObjectLinks, _objectLinks, ids, ref _nextObjectLinkId));
+        }
+    }
+
+    List<Link> PutBack(IEnumerable<Link> removed, List<Link> links, Dictionary<int, int> ids, ref int next)
+    {
+        List<Link> back = [];
+        foreach (Link old in removed)
+        {
+            int from = ids.GetValueOrDefault(old.From, old.From), to = ids.GetValueOrDefault(old.To, old.To);
+            if (!_byId.ContainsKey(from) || !_byId.ContainsKey(to) || links.Exists(link => link.From == from && link.To == to)) continue;
+            back.Add(new Link(links.Exists(link => link.Id == old.Id) ? next++ : old.Id, from, to));
+            links.Add(back[^1]);
+        }
+        return back;
+    }
+
     public int PrototypeUsers(int prototypeId)
     {
         lock (_sync) return _objects.Count(obj => obj.PrototypeId == prototypeId);

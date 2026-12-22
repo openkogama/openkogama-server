@@ -15,8 +15,6 @@ sealed partial class FeedControls
     const byte FirstSeat = 0;
     const string Health = "health";
 
-    static readonly string[] Prices = ["gameCoinAmount", "starAmount", "RequiredRank"];
-
     int? _arrived;
 
     int? Vehicle => session.World.Find(me.PlayAvatar) is { } avatar && session.World.Find(avatar.ParentId) is { } parent && Vehicles.Types.Contains(parent.Type) ? parent.Id : null;
@@ -24,7 +22,7 @@ sealed partial class FeedControls
     bool Barred(WorldObject obj) =>
         obj.Data.Find(pair => pair.Key == "team").Value is int team && session.Teams.Active.Count > 1 && Enum.IsDefined((Team)team) && team != (int)me.Team
         || FeedThings.Number(obj.Data, "levelAmount", 0f) > me.Level
-        || Prices.Any(price => FeedThings.Number(obj.Data, price, 0f) > 0f);
+        || FeedThings.PriceOf(obj) > 0f || FeedThings.Number(obj.Data, "RequiredRank", 0f) > 0f;
 
     void Touch(int id, bool inside)
     {

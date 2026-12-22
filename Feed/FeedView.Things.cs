@@ -96,7 +96,7 @@ sealed partial class FeedView
     {
         bool hidden = session.Play && _hiders.TryGetValue(obj.Id, out List<int>? hiders) && hiders.All(_unpowered.Contains);
         Foe? foe = session.Foes.Find(obj.Id) ?? (FeedThings.IsModel(obj) ? session.Foes.Find(obj.ParentId) : null);
-        FeedThing thing = FeedThings.Of(obj, session.World, session.Play && _unpowered.Contains(obj.Id), hidden, !_taken.Contains(obj.Id), _seats.GetValueOrDefault(obj.Id), me.Level, foe);
+        FeedThing thing = FeedThings.Of(obj, session.World, session.Play && _unpowered.Contains(obj.Id), hidden, !_taken.Contains(obj.Id), _seats.GetValueOrDefault(obj.Id), me.Level, foe, !session.Play);
         if (session.Play && FeedThings.IsModel(obj) && Doors.Of(obj, session.World) is { } door)
         {
             (Vector3 position, Quaternion turn) = session.Doors.Placed(door, thing.Position, thing.Turn);
@@ -118,7 +118,7 @@ sealed partial class FeedView
         }
     }
 
-    void Refresh(int id)
+    public void Refresh(int id)
     {
         if (session.World.Find(id) is { } obj) Refresh(obj);
     }
@@ -176,7 +176,7 @@ sealed partial class FeedView
         return Turn(data);
     }
 
-    void Gone(int id)
+    public void Gone(int id)
     {
         if (!_things.ContainsKey(id)) return;
         var gone = new HashSet<int> { id };
@@ -216,6 +216,7 @@ sealed partial class FeedView
             Owner = obj.Owner,
             Runtime = obj.Runtime,
         });
+        if (Building) Relook(id);
         if (obj.Type != WorldObjectType.Blueprint) return;
         foreach (int child in _things.Where(entry => entry.Value.Parent == id).Select(entry => entry.Key).ToList()) Refresh(child);
     }
@@ -246,7 +247,7 @@ sealed partial class FeedView
 
     public List<Vector3> Power(HashSet<int> unpowered)
     {
-        if (unpowered.SetEquals(_unpowered)) return [];
+        if (Building || unpowered.SetEquals(_unpowered)) return [];
         List<Vector3> blasts = [.. _unpowered.Where(id => !unpowered.Contains(id) && session.World.Find(id)?.Type == WorldObjectType.Explosives)
             .Select(id => session.World.WorldMatrix(id).Translation)];
         HashSet<int> changed = [.. unpowered];
@@ -331,14 +332,14 @@ sealed partial class FeedView
             Effect(Explosion, rubble.Center(TerrainEvents.Cube(runtimeEvent)), Vector3.Zero, radius);
     }
 
-    public void Correct(int model, IEnumerable<(CubeAction Action, short X, short Y, short Z, byte[]? Cube)> asked)
+    public void Correct(int model, IEnumerable<(CubeAction Action, short X, short Y, short Z, byte[]? Cube)> asked, bool all = false)
     {
         if (session.World.FindPrototype(model) is not { } prototype || !_models.Contains(model)) return;
         var kept = new List<(CubeAction, short, short, short, byte[]?)>();
         foreach ((_, short x, short y, short z, byte[]? cube) in asked)
         {
             byte[]? actual = prototype.Cubes.Get(x, y, z);
-            if (actual is null ? cube is not null : cube is null || !FeedModels.Same(actual, cube))
+            if (all || (actual is null ? cube is not null : cube is null || !FeedModels.Same(actual, cube)))
                 kept.Add((actual is null ? CubeAction.Deleted : CubeAction.Added, x, y, z, actual is null ? null : FeedModels.One(actual)));
         }
         foreach (byte[] edit in FeedModels.Edits(model, kept)) send(edit);

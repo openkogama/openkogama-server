@@ -33,7 +33,7 @@ sealed partial class FeedView
 
     byte[] Plain()
     {
-        WorldObject[] skies = [.. session.World.FindAll(WorldObjectType.Skybox).Where(sky => !_unpowered.Contains(sky.Id))];
+        WorldObject[] skies = [.. session.World.FindAll(WorldObjectType.Skybox).Where(sky => Building || !_unpowered.Contains(sky.Id))];
         if (skies.Length == 0) return Written(SkyKind.Plain, DefaultSky, DefaultSky, ThemeSkybox.ClassicFog, ThemeSkybox.HoursOf(DefaultSun), "");
         float[][] colors = [.. skies.Select(sky => FeedThings.Value(sky.Data, "color") as float[]).OfType<float[]>().Where(color => color.Length >= 3)];
         uint color = colors.Length == 0 ? DefaultSky : FeedThings.Rgb(new[] { 0, 1, 2 }.Select(channel => colors.Average(sky => sky[channel])).ToArray()) ?? DefaultSky;

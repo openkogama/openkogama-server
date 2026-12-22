@@ -35,6 +35,10 @@ enum FeedMessage : byte
     Died = 0x1E,
     Wounds = 0x1F,
     Ray = 0x20,
+    Catalogue = 0x21,
+    Wires = 0x22,
+    Settings = 0x23,
+    Done = 0x24,
 }
 
 enum FeedAction : byte
@@ -56,6 +60,14 @@ enum FeedAction : byte
     Team = 0x0F,
     Wreck = 0x10,
     Drift = 0x11,
+    Put = 0x12,
+    Move = 0x13,
+    Remove = 0x14,
+    Copy = 0x15,
+    Wire = 0x16,
+    Look = 0x17,
+    Set = 0x18,
+    Restore = 0x19,
 }
 
 enum FeedTrait : byte
@@ -80,6 +92,8 @@ enum FeedTrait : byte
     Foe = 18,
     Wind = 19,
     Shell = 20,
+    Ports = 21,
+    Part = 22,
 }
 
 enum FeedZone : byte

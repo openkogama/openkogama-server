@@ -29,6 +29,8 @@ static class FeedThings
     const WorldObjectType WideSound = (WorldObjectType)171;
     const WorldObjectType TimeFlag = (WorldObjectType)180;
 
+    const int PlatformGroup = 12;
+    const int Rotator = 13;
     const float PadReach = 1.25f;
     const float PadHeight = 1.75f;
     const float PlateReach = 0.5f;
@@ -93,6 +95,20 @@ static class FeedThings
         [Fan] = "fan",
         [WideSound] = "sound",
         [TimeFlag] = "flag",
+    };
+
+    static readonly Dictionary<WorldObjectType, string> Built = new()
+    {
+        [WorldObjectType.PointLight] = "light",
+        [WorldObjectType.TextMsg] = "text",
+        [WorldObjectType.WaterPlane] = "water",
+        [WorldObjectType.SpawnPoint] = "spawn",
+        [WorldObjectType.SpawnPointBlue] = "spawn.blue",
+        [WorldObjectType.SpawnPointRed] = "spawn.red",
+        [WorldObjectType.SpawnPointGreen] = "spawn.green",
+        [WorldObjectType.SpawnPointYellow] = "spawn.yellow",
+        [WorldObjectType.ShootableButton] = "button",
+        [WorldObjectType.UseLever] = "lever",
     };
 
     static readonly Dictionary<WorldObjectType, string> Collected = new()
@@ -185,14 +201,14 @@ static class FeedThings
 
     public static IEnumerable<WorldObjectType> SpawnTypes => Spawns.Keys;
 
-    public static FeedThing Of(WorldObject obj, GameWorld world, bool off, bool hidden, bool ready, int seated, int level, Foe? foe)
+    public static FeedThing Of(WorldObject obj, GameWorld world, bool off, bool hidden, bool ready, int seated, int level, Foe? foe, bool build)
     {
         int model = IsModel(obj) && obj.PrototypeId is int prototype ? prototype : 0;
         (Vector3 position, Quaternion turn, Vector3 scale) = Placed(obj, world);
-        return new FeedThing(world.Find(obj.ParentId) is null ? 0 : obj.ParentId, model, position, turn, scale, Traits(obj, world, off, hidden, ready, seated, level, foe));
+        return new FeedThing(world.Find(obj.ParentId) is null ? 0 : obj.ParentId, model, position, turn, scale, Traits(obj, world, off, hidden, ready, seated, level, foe, build));
     }
 
-    static (Vector3 Position, Quaternion Turn, Vector3 Scale) Placed(WorldObject obj, GameWorld world)
+    public static (Vector3 Position, Quaternion Turn, Vector3 Scale) Placed(WorldObject obj, GameWorld world)
     {
         Vector3 scale = IsModel(obj) && obj.PrototypeId is int id && world.FindPrototype(id) is { } prototype ? new Vector3(prototype.Scale) : ToVector(obj.Scale);
         if (world.Find(obj.ParentId) is { Type: WorldObjectType.Blueprint } parent && FeedBodies.PartOf(parent, obj.Id) is int bone)
@@ -201,6 +217,15 @@ static class FeedThings
         var turn = new Quaternion(obj.Rotation[0], obj.Rotation[1], obj.Rotation[2], obj.Rotation[3]);
         turn = turn.LengthSquared() > 0f ? Quaternion.Normalize(turn) : Quaternion.Identity;
         return (ToVector(obj.Position), obj.Type == Fan ? Tipped(turn, Number(obj.Data, "windPitch", 0f)) : turn, scale);
+    }
+
+    public static Quaternion Untipped(WorldObjectType type, Quaternion turn)
+    {
+        if (type != Fan) return turn;
+        Vector3 right = Vector3.Transform(Vector3.UnitX, turn), up = Vector3.Transform(Vector3.UnitY, turn), back = Vector3.Transform(-Vector3.UnitZ, turn);
+        bool upright = MathF.Abs(up.Y) < 0.999f;
+        float yaw = upright ? MathF.Atan2(up.X, up.Z) : MathF.Atan2(-right.Z, right.X), roll = upright ? MathF.Atan2(right.Y, back.Y) : 0f;
+        return Quaternion.CreateFromYawPitchRoll(yaw, 0f, roll);
     }
 
     static Quaternion Tipped(Quaternion turn, float pitch)
@@ -212,7 +237,7 @@ static class FeedThings
         return Quaternion.CreateFromYawPitchRoll(yaw, pitch * MathF.PI / 180f - quarter, roll) * Quaternion.CreateFromAxisAngle(Vector3.UnitX, quarter);
     }
 
-    static List<(FeedTrait, byte[])> Traits(WorldObject obj, GameWorld world, bool off, bool hidden, bool ready, int seated, int level, Foe? foe)
+    static List<(FeedTrait, byte[])> Traits(WorldObject obj, GameWorld world, bool off, bool hidden, bool ready, int seated, int level, Foe? foe, bool build)
     {
         var traits = new List<(FeedTrait, byte[])>();
         void Add(FeedTrait trait, Action<FeedWriter>? write = null)
@@ -239,8 +264,8 @@ static class FeedThings
                 writer.Write((byte)(foe.Team is Team team ? (int)team + 1 : 0));
             });
         else if (part) Add(FeedTrait.Spin, writer => writer.Size(new Vector3(0f, -Whirl(foe!.Mood), 0f)));
-        if (FeedMovers.Slide(obj, world) is { } slide) Add(FeedTrait.Slide, writer => FeedMovers.Write(writer, slide));
-        if (FeedMovers.Spin(obj, world) is Vector3 spin) Add(FeedTrait.Spin, writer => writer.Size(new Vector3(-spin.X, -spin.Y, spin.Z)));
+        if (!build && FeedMovers.Slide(obj, world) is { } slide) Add(FeedTrait.Slide, writer => FeedMovers.Write(writer, slide));
+        if (!build && FeedMovers.Spin(obj, world) is Vector3 spin) Add(FeedTrait.Spin, writer => writer.Size(new Vector3(-spin.X, -spin.Y, spin.Z)));
         if (Spawns.TryGetValue(obj.Type, out byte team)) Add(FeedTrait.Spawn, writer => writer.Write(team));
         if (Vehicles.TryGetValue(obj.Type, out string? vehicle))
             Add(FeedTrait.Vehicle, writer =>
@@ -255,7 +280,7 @@ static class FeedThings
                 writer.Text(pickup);
                 writer.Write(ready);
             });
-        int price = (int)MathF.Max(Number(obj.Data, "gameCoinAmount", 0f), Number(obj.Data, "starAmount", 0f));
+        int price = (int)PriceOf(obj);
         int needed = (int)MathF.Max(Number(obj.Data, "levelAmount", 0f) is float asked && asked > level ? asked : 0f, Number(obj.Data, "RequiredRank", 0f));
         int side = obj.Data.Find(pair => pair.Key == "team").Value is int owner && Enum.IsDefined((Team)owner) ? owner + 1 : 0;
         if (price > 0 || needed > 0 || side > 0 && foe is null && !Spawns.ContainsKey(obj.Type))
@@ -272,7 +297,15 @@ static class FeedThings
                 writer.Size(shell.Middle);
                 writer.Write(shell.Round);
             });
-        if (Kinds.TryGetValue(obj.Type, out string? kind)) Add(FeedTrait.Kind, writer => writer.Text(kind));
+        if ((build ? BuiltKind(obj) : Value(obj.Data, "hide") is true ? null : Kinds.GetValueOrDefault(obj.Type)) is string kind) Add(FeedTrait.Kind, writer => writer.Text(kind));
+        if (build && FeedParts.PortsOf(obj) is { Ports: not FeedPort.None } ports)
+            Add(FeedTrait.Ports, writer =>
+            {
+                writer.Write((byte)ports.Ports);
+                writer.Point(ports.In);
+                writer.Point(ports.Out);
+            });
+        if (build && FeedParts.IsPart(obj, world)) Add(FeedTrait.Part);
 
         switch (obj.Type)
         {
@@ -374,10 +407,17 @@ static class FeedThings
     static string? SoundOf(WorldObject obj)
     {
         if (Value(obj.Data, "url") is not string { Length: > 0 } url) return null;
-        if (CustomContent.Sounds.All.FirstOrDefault(sound => sound.Url == url) is not { } custom)
-            return Path.GetFileNameWithoutExtension(url).ToLowerInvariant().Replace(SoundPrefix, "").Replace('_', '.');
+        if (CustomContent.Sounds.All.FirstOrDefault(sound => sound.Url == url) is not { } custom) return SoundName(url);
         return custom.Format != CustomSound.Prebuilt && ClientScripts.AddFile(custom.Data) is string id ? SoundFile + id : null;
     }
+
+    public static string SoundName(string url) => Path.GetFileNameWithoutExtension(url).ToLowerInvariant().Replace(SoundPrefix, "").Replace('_', '.');
+
+    static string? BuiltKind(WorldObject obj) =>
+        obj.Type == WorldObjectType.Blueprint ? FeedMovers.KindOf(obj) switch { PlatformGroup => "platform", Rotator => "rotator", _ => null }
+        : Built.GetValueOrDefault(obj.Type) ?? Kinds.GetValueOrDefault(obj.Type);
+
+    public static float PriceOf(WorldObject obj) => IsCoin(obj) ? 0f : MathF.Max(Number(obj.Data, "gameCoinAmount", 0f), Number(obj.Data, "starAmount", 0f));
 
     public static string? PickupOf(WorldObject obj) =>
         Collected.TryGetValue(obj.Type, out string? collected) ? collected

@@ -70,9 +70,10 @@ static class FeedModels
         }
     }
 
-    public static (int Model, byte[] Changes) Read(FeedReader reader)
+    public static (int Model, byte[] Changes) Read(FeedReader reader) => (reader.Int(), Changes(reader));
+
+    public static byte[] Changes(FeedReader reader)
     {
-        int model = reader.Int();
         var changes = new List<byte>();
         Span<byte> corners = stackalloc byte[Corners];
         Span<byte> materials = stackalloc byte[Sides];
@@ -97,7 +98,7 @@ static class FeedModels
             for (int i = 0; i < Sides; i++) materials[(int)SideOrder[i]] = sides[sides.Length == 1 ? 0 : i];
             CubeModel.AppendAdded(changes, x, y, z, corners, materials);
         }
-        return (model, [.. changes]);
+        return [.. changes];
     }
 
     public static byte[] One(byte[] cube) => [(byte)(cube[0] & Shape), .. cube[1..]];
