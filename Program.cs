@@ -41,7 +41,8 @@ if (args is ["client", "fix", .. var fix])
 
 LogFile.Start("logs");
 AppDomain.CurrentDomain.UnhandledException += (_, crash) => Console.WriteLine($"error {(crash.ExceptionObject as Exception)?.Message}");
-AssetCache.Offline = args.Contains("--offline");
+bool feedOnly = args.Contains("--feed-only");
+AssetCache.Offline = feedOnly || args.Contains("--offline");
 var serverInfo = ServerInfo.Load("server.json");
 if (serverInfo.Shared && serverInfo.Accounts != AccountMode.Offline)
     OpenKogama.Accounts.CentralKey.Start(serverInfo.AccountsUrl, "accounts.pub");
@@ -77,7 +78,7 @@ AntiCheat.Build = serverInfo.AntiCheatBuild;
 PhotonServer server;
 try
 {
-    server = new PhotonServer(serverInfo.PhotonPort) { Log = Console.WriteLine };
+    server = feedOnly ? new PhotonServer() { Log = Console.WriteLine } : new PhotonServer(serverInfo.PhotonPort) { Log = Console.WriteLine };
 }
 catch (SocketException error)
 {
@@ -109,24 +110,7 @@ void StartGame()
     };
     server.Operation = host.Handle;
 
-    _ = server.RunAsync();
-    Console.WriteLine($"udp {serverInfo.PhotonPort}");
-    IPAddress tcpHost = IPAddress.TryParse(serverInfo.ListenHost, out IPAddress? parsedHost) ? parsedHost : IPAddress.Any;
-    foreach (int tcp in new[] { serverInfo.PhotonPort, serverInfo.TcpPort ?? serverInfo.PhotonPort }.Distinct())
-    {
-        _ = server.RunTcpAsync(new IPEndPoint(tcpHost, tcp)).ContinueWith(failed =>
-            Console.WriteLine($"tcp {tcp} failed: {failed.Exception?.InnerException?.Message}"), TaskContinuationOptions.OnlyOnFaulted);
-        Console.WriteLine($"tcp and websocket {tcp}");
-    }
-    if (publicUrl.IsLoopback && serverInfo.PhotonPort != Tunnel.Photon2012)
-    {
-        if (new Relay2012(serverInfo.PhotonPort).Start())
-        {
-            SessionLocator.GameServer2012 = Relay2012.Address.ToString();
-            Console.WriteLine($"kogama 2012 {Relay2012.Address}:{Tunnel.Photon2012}");
-        }
-        else Console.WriteLine($"note {Relay2012.Address}:{Tunnel.Photon2012} is busy, so KoGaMa 2012 cannot join");
-    }
+    if (!feedOnly) ListenToPhoton();
 
     _ = Task.Run(async () =>
     {
@@ -154,6 +138,28 @@ void StartGame()
     ready.SetResult();
 }
 
+void ListenToPhoton()
+{
+    _ = server.RunAsync();
+    Console.WriteLine($"udp {serverInfo.PhotonPort}");
+    IPAddress tcpHost = IPAddress.TryParse(serverInfo.ListenHost, out IPAddress? parsedHost) ? parsedHost : IPAddress.Any;
+    foreach (int tcp in new[] { serverInfo.PhotonPort, serverInfo.TcpPort ?? serverInfo.PhotonPort }.Distinct())
+    {
+        _ = server.RunTcpAsync(new IPEndPoint(tcpHost, tcp)).ContinueWith(failed =>
+            Console.WriteLine($"tcp {tcp} failed: {failed.Exception?.InnerException?.Message}"), TaskContinuationOptions.OnlyOnFaulted);
+        Console.WriteLine($"tcp and websocket {tcp}");
+    }
+    if (publicUrl.IsLoopback && serverInfo.PhotonPort != Tunnel.Photon2012)
+    {
+        if (new Relay2012(serverInfo.PhotonPort).Start())
+        {
+            SessionLocator.GameServer2012 = Relay2012.Address.ToString();
+            Console.WriteLine($"kogama 2012 {Relay2012.Address}:{Tunnel.Photon2012}");
+        }
+        else Console.WriteLine($"note {Relay2012.Address}:{Tunnel.Photon2012} is busy, so KoGaMa 2012 cannot join");
+    }
+}
+
 int stopping = 0;
 void SaveBeforeExit()
 {
@@ -164,6 +170,14 @@ void SaveBeforeExit()
     host.SaveAll(force: true);
 }
 AppDomain.CurrentDomain.ProcessExit += (_, _) => SaveBeforeExit();
+// started by a program that is to take it along when it ends
+if (int.TryParse(Tunnel.Option(args, "parent"), out int parent))
+    _ = Task.Run(async () =>
+    {
+        try { await System.Diagnostics.Process.GetProcessById(parent).WaitForExitAsync(); }
+        catch (ArgumentException) { }
+        Environment.Exit(0);
+    });
 using var sigterm = PosixSignalRegistration.Create(PosixSignal.SIGTERM, _ => SaveBeforeExit());
 using var sigint = PosixSignalRegistration.Create(PosixSignal.SIGINT, _ => SaveBeforeExit());
 using var sighup = PosixSignalRegistration.Create(PosixSignal.SIGHUP, _ => SaveBeforeExit());
@@ -188,11 +202,14 @@ if (streaming.WebGLRoot is string legacyWebGL)
     assetSets[BundleSets.Legacy + BundleSets.WebGL] = AssetCache.ForSet(BundleSets.Legacy + BundleSets.WebGL, legacyWebGL);
 _ = Task.Run(() => assets.PrefetchAsync(streaming.Assets.Select(asset => asset.Path)));
 
-foreach (int port in new[] { 843, 844, 845 })
-    _ = new SocketPolicyServer(port).RunAsync();
-Console.WriteLine("policy 843-845");
+if (!feedOnly)
+{
+    foreach (int port in new[] { 843, 844, 845 })
+        _ = new SocketPolicyServer(port).RunAsync();
+    Console.WriteLine("policy 843-845");
+}
 
-if (publicUrl.IsLoopback)
+if (publicUrl.IsLoopback && !feedOnly)
 {
     _ = new NullProxy(8081).RunAsync();
     Console.WriteLine("proxy 8081");
