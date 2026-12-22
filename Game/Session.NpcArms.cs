@@ -133,10 +133,11 @@ public sealed partial class Session
         var done = new HashSet<Projectile>();
         foreach (Projectile projectile in flying)
         {
-            if (Weapons.Step(projectile, seconds, collision, bodies) is not ProjectileHit hit) continue;
+            if (Weapons.Step(projectile, seconds, collision, Seen(projectile.LateMs, bodies, now)) is not ProjectileHit hit) continue;
             done.Add(projectile);
             if (projectile.Weapon.BlastRadius > 0f) Explode(projectile, hit.Point, bodies, now);
             else if (hit.Body is BodyTarget body) Strike(projectile, body, now);
+            projectile.Landed?.Invoke(hit);
         }
         lock (_projectiles) _projectiles.RemoveAll(done.Contains);
     }
@@ -194,7 +195,7 @@ public sealed partial class Session
             return;
         }
         if (PlayerOf(body.Actor) is not Player player) return;
-        HitPlayer(player, attacker, hit.Type == InteractionType.HealRayHit ? hit : hit with { Type = InteractionType.ProximityDamageAndImpulse });
+        HitPlayer(player, attacker, hit.Type is InteractionType.HealRayHit or InteractionType.FlamethrowerHit ? hit : hit with { Type = InteractionType.ProximityDamageAndImpulse });
         if (hit.Damage > 0f && NpcByActor(attacker) is Npc shooter)
             Plugins.PluginHost.DamagedByNpc(this, player, shooter, hit.Damage);
     }

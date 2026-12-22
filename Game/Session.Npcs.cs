@@ -308,6 +308,7 @@ public sealed partial class Session
         lock (_npcs) npcs = [.. _npcs];
         bool flying;
         lock (_projectiles) flying = _projectiles.Count > 0;
+        Remember();
         if (npcs.Length == 0 && !flying) return;
 
         long now = NpcClock();

@@ -321,6 +321,8 @@ static class FeedThings
         : obj.Type != WorldObjectType.PickupItemSpawner ? null
         : Value(obj.Data, "itemType") is int item && Items.TryGetValue(item, out string? key) ? key : AnyPickup;
 
+    public static string HeldKey(int item) => FeedArm.Of(item) is null ? "" : Items.GetValueOrDefault(item, AnyPickup);
+
     public static object? Value(Pairs data, string key) => data.Find(pair => pair.Key == key).Value;
 
     public static float Number(Pairs data, string key, float fallback) => Value(data, key) switch

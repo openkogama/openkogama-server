@@ -76,6 +76,18 @@ sealed partial class FeedControls(Action<OperationCode, (ParameterKey Key, objec
                 case FeedAction.Edit:
                     Edit(message);
                     break;
+
+                case FeedAction.Fire:
+                    Fire(message.Point(), message.Point(), message.Int());
+                    break;
+
+                case FeedAction.Drop:
+                    Disarm();
+                    break;
+
+                case FeedAction.Team:
+                    Side(message.Byte() - 1);
+                    break;
             }
     }
 
@@ -101,11 +113,18 @@ sealed partial class FeedControls(Action<OperationCode, (ParameterKey Key, objec
                 _stopped = true;
             }
             while (_hits.TryDequeue(out (int Actor, Interaction Hit) hit)) Struck(hit.Actor, hit.Hit, now);
+            Cease(now);
             _packages.Update(seconds);
             foreach ((int actor, float perSecond) in _packages.ApplyById(ModifierEffect.FlamerDamagePrSec, 0f))
                 Damage(actor, perSecond * seconds, KilledBy.FlameThrower, now);
             foreach ((int actor, float perSecond) in _packages.ApplyById(ModifierEffect.RayHealEnemyDamagePrSec, 0f))
                 Damage(actor, perSecond * seconds, KilledBy.RayHealGun, now);
+            if (_packages.Apply(ModifierEffect.EnvironmentHealingPrSec, 0f) is > 0f and float healing && !_dead && self.Health < self.FullHealth)
+            {
+                self.Health = MathF.Min(self.FullHealth, self.Health + healing * seconds);
+                Change(new() { ["health"] = self.Health });
+                show(view => view.Vitals());
+            }
         }
     }
 
@@ -179,7 +198,8 @@ sealed partial class FeedControls(Action<OperationCode, (ParameterKey Key, objec
                 break;
 
             case InteractionType.HealRayHit:
-                _packages.Add(ModifierPackageType.RayHealEnemy, actor);
+                _packages.Add(session.Teams.Active.Count > 1 && session.Players.Any(player => player.Actor == actor && player.Team == me.Team)
+                    ? ModifierPackageType.RayHeal : ModifierPackageType.RayHealEnemy, actor);
                 break;
 
             default:
@@ -201,6 +221,7 @@ sealed partial class FeedControls(Action<OperationCode, (ParameterKey Key, objec
     void Die(int killer, KilledBy with)
     {
         _dead = true;
+        Disarm();
         _animation = FeedPose.Dead;
         Change(new() { ["health"] = 0f, ["avatarModeTypes"] = DeadMode, ["animation"] = Animated(FeedPose.Dead) });
         byte reason = KillReasons.ToClient(with, me.Build);
@@ -214,6 +235,17 @@ sealed partial class FeedControls(Action<OperationCode, (ParameterKey Key, objec
             (ParameterKey.NotificationType, KillNotification),
             (ParameterKey.NotificationData, new Dictionary<object, object?> { [(byte)7] = me.Actor, [(byte)6] = killer, [(byte)8] = reason }),
         ]);
+    }
+
+    public void Side(int? wanted = null)
+    {
+        List<Team> active = session.Teams.Active;
+        if (active.Count <= 1) return;
+        int Members(Team team) => session.Players.Count(player => player != me && player.InWorld && player.Team == team);
+        Team side = wanted is int asked && active.Contains((Team)asked) ? (Team)asked : active.MinBy(Members);
+        if (side == me.Team) return;
+        self.Checkpoint = null;
+        ask(OperationCode.SetTeam, [(ParameterKey.TeamID, (int)side)]);
     }
 
     void Respawn()

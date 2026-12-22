@@ -27,6 +27,8 @@ enum FeedMessage : byte
     Effect = 0x16,
     Sound = 0x17,
     Bye = 0x18,
+    Held = 0x19,
+    Firing = 0x1A,
 }
 
 enum FeedAction : byte
@@ -43,6 +45,9 @@ enum FeedAction : byte
     Hurt = 0x0A,
     Take = 0x0B,
     Finish = 0x0C,
+    Fire = 0x0D,
+    Drop = 0x0E,
+    Team = 0x0F,
 }
 
 enum FeedTrait : byte

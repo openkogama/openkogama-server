@@ -25,7 +25,8 @@ sealed partial class FeedView
     const int LongestGapMs = 1000;
     const byte NpcFlag = 1;
     const byte NamelessFlag = 2;
-    const float EyeHeight = 1.5f;
+    const int EndlessRounds = -1;
+    const byte GunMaterial = 24;
     const string Shrunken = "_Shrunken";
     const string Enlarged = "_Enlarged";
 
@@ -45,6 +46,8 @@ sealed partial class FeedView
         public string Animation { get; set; } = FeedPose.Idle;
         public Api.Overhead Overhead { get; set; } = Api.Overhead.All;
         public Vector3 Aim { get; set; } = Vector3.UnitZ;
+        public int Held { get; set; } = (int)AvatarItemType.Hand;
+        public bool Firing { get; set; }
         public bool Dead { get; set; }
         public bool Seated { get; set; }
         public int Stamp { get; set; }
@@ -122,6 +125,7 @@ sealed partial class FeedView
         }
         send(writer.ToArray());
         if (actor != me.Actor) Pose(actor, other, 0);
+        Hold(actor, other, avatar.Runtime.ToDictionary(pair => (object)pair.Key, pair => (object?)PackedData.ToPhoton(pair.Value)));
     }
 
     float SizeOf(int actor, WorldObject avatar)
@@ -180,10 +184,53 @@ sealed partial class FeedView
 
     void Changed(int actor, Other other, int avatarId, Dictionary<object, object?> runtime)
     {
+        Hold(actor, other, runtime);
         if (actor == me.Actor) return;
         if (Read(other, runtime)) Pose(actor, other, 0);
-        if (runtime.GetValueOrDefault("isFiring") is true) Effect(Shot, other.Feet + Vector3.UnitY * EyeHeight * other.Size, other.Aim, 1f);
+        if (runtime.GetValueOrDefault("isFiring") is bool firing && (firing || other.Firing))
+        {
+            other.Firing = firing;
+            Firing(actor, other);
+        }
         if (runtime.ContainsKey("modifiers") && session.World.Find(avatarId) is { } avatar && SizeOf(actor, avatar) != other.Size) Dress(actor, other, avatarId);
+    }
+
+    void Hold(int actor, Other other, Dictionary<object, object?> runtime)
+    {
+        if (runtime.GetValueOrDefault("currentItem") is not Dictionary<object, object?> item || item.GetValueOrDefault("type") is not { } type) return;
+        int held = Convert.ToInt32(type);
+        if (held == other.Held && actor != me.Actor) return;
+        other.Held = held;
+        byte material = item.GetValueOrDefault("itemData") is Dictionary<object, object?> data && data.GetValueOrDefault("material") is { } own ? Convert.ToByte(own) : GunMaterial;
+        if (actor == me.Actor) self.Hold(held, material);
+        Held(actor, held, material);
+    }
+
+    public void Held(int actor, int item, byte material)
+    {
+        FeedArm? arm = FeedArm.Of(item);
+        using var writer = new FeedWriter(FeedMessage.Held);
+        writer.Write(actor);
+        writer.Text(FeedThings.HeldKey(item));
+        writer.Write((byte)(arm?.Way ?? FeedWay.None));
+        writer.Write(arm?.Weapon.Interval ?? 0f);
+        writer.Write(arm?.Weapon.Speed ?? 0f);
+        writer.Write(arm?.Weapon.Range ?? 0f);
+        writer.Write((byte)(arm?.Weapon.Pellets ?? 0));
+        writer.Write(arm?.Weapon.Spread ?? 0f);
+        writer.Write(arm?.Weapon.BlastRadius ?? 0f);
+        writer.Write(arm is { Runs: true } ? arm.Weapon.MaxAmmo : EndlessRounds);
+        writer.Write(material);
+        send(writer.ToArray());
+    }
+
+    void Firing(int actor, Other other)
+    {
+        using var writer = new FeedWriter(FeedMessage.Firing);
+        writer.Write(actor);
+        writer.Write(other.Firing);
+        writer.Point(other.Aim);
+        send(writer.ToArray());
     }
 
     static bool Read(Other other, Dictionary<object, object?> runtime)

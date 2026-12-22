@@ -62,6 +62,12 @@ sealed class FeedRubble(Prototype coarse, Prototype fine)
         return TerrainEvents.At(type, (short)MathF.Round(cell.X), (short)MathF.Round(cell.Y), (short)MathF.Round(cell.Z));
     }
 
+    public byte[] Put(Vector3 at, Vector3 normal, byte material)
+    {
+        byte[] place = Blast(TerrainEvents.CubeAdd, at + normal * fine.Scale / 2f);
+        return [TerrainEvents.CubeAdd, material, .. place.AsSpan(1)];
+    }
+
     public Vector3 Center(Cell cell) => (new Vector3(cell.X, cell.Y, cell.Z) - new Vector3((_ratio - 1) / 2f)) * fine.Scale;
 
     byte[]? Piece(Cell cell) => _pieces.TryGetValue(cell, out byte[]? piece) ? piece : fine.Cubes.Get(cell.X, cell.Y, cell.Z);

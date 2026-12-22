@@ -17,6 +17,11 @@ sealed class FeedSelf
     public float Health { get; set; } = DefaultHealth;
     public float FullHealth { get; set; } = DefaultHealth;
     public int? Checkpoint { get; set; }
+    public FeedArm? Arm { get; private set; }
+    public byte Material { get; private set; }
+    public int Rounds { get; set; }
+
+    public void Hold(int item, byte material) => (Arm, Material, Rounds) = (FeedArm.Of(item), material, FeedArm.Of(item)?.Weapon.MaxAmmo ?? 0);
 
     public void Expect(Vector3 feet)
     {

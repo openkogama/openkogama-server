@@ -18,9 +18,15 @@ public sealed class Projectile(WeaponSpec weapon, int shooter, Team? team, Vecto
     public Vector3 Position { get; set; } = origin;
     public Vector3 Direction => direction;
     public float Traveled { get; set; }
+    public int LateMs { get; init; }
+    public Action<ProjectileHit>? Landed { get; init; }
 }
 
-public readonly record struct ProjectileHit(Vector3 Point, BodyTarget? Body, bool Expired);
+public readonly record struct ProjectileHit(Vector3 Point, BodyTarget? Body, bool Expired)
+{
+    public Vector3 Normal { get; init; }
+    public int? ObjectId { get; init; }
+}
 
 public static class Weapons
 {
@@ -87,8 +93,12 @@ public static class Weapons
         Vector3 from = projectile.Position;
         float nearest = step;
         BodyTarget? struck = null;
+        VoxelHit? stopped = null;
         if (world.Cast(from, projectile.Direction, BulletRadius, step) is VoxelHit wall && wall.Distance < nearest)
+        {
             nearest = wall.Distance;
+            stopped = wall;
+        }
         foreach (BodyTarget body in bodies)
         {
             if (body.Actor == projectile.Shooter) continue;
@@ -101,7 +111,11 @@ public static class Weapons
 
         projectile.Traveled += nearest;
         projectile.Position = from + projectile.Direction * nearest;
-        if (struck is not null || nearest < step) return new ProjectileHit(projectile.Position, struck, false);
+        if (struck is not null || nearest < step) return new ProjectileHit(projectile.Position, struck, false)
+        {
+            Normal = struck is null && stopped is VoxelHit surface ? surface.Normal : -projectile.Direction,
+            ObjectId = struck is null ? stopped?.ObjectId : null,
+        };
         return expired ? new ProjectileHit(projectile.Position, null, true) : null;
     }
 

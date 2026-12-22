@@ -54,6 +54,7 @@ public sealed class FeedLink : IMessageTranslator
         _controls = new FeedControls(Ask, session, me, _self, Show);
         ScriptMessages.Listen(token, message => Show(view => view.Script(message)));
         Ask(OperationCode.SetActorReady);
+        _controls.Side();
         _send([(byte)FeedMessage.Ready]);
         return true;
     }
