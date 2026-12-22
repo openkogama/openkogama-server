@@ -375,7 +375,7 @@ static class FeedThings
     {
         if (Value(obj.Data, "url") is not string { Length: > 0 } url) return null;
         if (CustomContent.Sounds.All.FirstOrDefault(sound => sound.Url == url) is not { } custom)
-            return Path.GetFileNameWithoutExtension(url).ToLowerInvariant().Replace(SoundPrefix, "").Replace('_', '.');
+            return FeedSounds.Key(Path.GetFileNameWithoutExtension(url).ToLowerInvariant().Replace(SoundPrefix, "").Replace('_', '.'));
         return custom.Format != CustomSound.Prebuilt && ClientScripts.AddFile(custom.Data) is string id ? SoundFile + id : null;
     }
 
