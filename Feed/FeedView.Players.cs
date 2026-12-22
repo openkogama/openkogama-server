@@ -355,14 +355,14 @@ sealed partial class FeedView
     Api.Overhead OverheadOf(int actor) =>
         session.Players.FirstOrDefault(player => player.Actor == actor)?.Overhead ?? session.NpcByActor(actor)?.Overhead ?? Api.Overhead.All;
 
-    public void Powers(float speed, float jump, float size, bool unarmed, bool afoot, bool safe)
+    public void Powers(float speed, float jump, float size, bool unarmed, bool afoot, bool safe, bool slips)
     {
         using (var writer = new FeedWriter(FeedMessage.Powers))
         {
             writer.Write(speed);
             writer.Write(jump);
             writer.Write(size);
-            writer.Write((byte)((unarmed ? 1 : 0) | (afoot ? 2 : 0) | (safe ? 4 : 0)));
+            writer.Write((byte)((unarmed ? 1 : 0) | (afoot ? 2 : 0) | (safe ? 4 : 0) | (slips ? 8 : 0)));
             send(writer.ToArray());
         }
         if (_others.TryGetValue(me.Actor, out Other? own) && own.Size != size) Dress(me.Actor, own, own.Avatar);

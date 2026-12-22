@@ -94,7 +94,10 @@ sealed partial class FeedView
     FeedThing Thing(WorldObject obj)
     {
         bool hidden = session.Play && _hiders.TryGetValue(obj.Id, out List<int>? hiders) && hiders.All(_unpowered.Contains);
-        return FeedThings.Of(obj, session.World, session.Play && _unpowered.Contains(obj.Id), hidden, !_taken.Contains(obj.Id), _seats.GetValueOrDefault(obj.Id), me.Level);
+        Foe? foe = session.Foes.Find(obj.Id) ?? (FeedThings.IsModel(obj) ? session.Foes.Find(obj.ParentId) : null);
+        FeedThing thing = FeedThings.Of(obj, session.World, session.Play && _unpowered.Contains(obj.Id), hidden, !_taken.Contains(obj.Id), _seats.GetValueOrDefault(obj.Id), me.Level, foe);
+        return foe?.Id == obj.Id && _foes.TryGetValue(obj.Id, out FoeSeen? seen) && _things.TryGetValue(obj.Id, out FeedThing? known) && seen.MovedAt != 0
+            ? thing with { Position = known.Position, Turn = known.Turn } : thing;
     }
 
     void Refresh(int id)
@@ -170,6 +173,7 @@ sealed partial class FeedView
             _things.Remove(each);
             _stamps.Remove(each);
             _seats.Remove(each);
+            _foes.Remove(each);
         }
         using var writer = new FeedWriter(FeedMessage.Gone);
         writer.Write((ushort)1);

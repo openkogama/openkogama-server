@@ -146,6 +146,22 @@ static class FeedThings
         [WorldObjectType.HamsterWheel] = "wheel",
     };
 
+    const float Whirling = 745f;
+
+    const float WindHalf = 1f;
+    const float WindFrom = 0.5f;
+    const float WindPush = 7f;
+    const float WindThick = 2f;
+
+    static readonly Dictionary<WorldObjectType, (Vector3 Half, Vector3 Middle, bool Round)> Shells = new()
+    {
+        [WorldObjectType.PressurePlate] = (new(1f, 0.05f, 1f), new(0f, -0.055f, 0f), false),
+        [WorldObjectType.SentryGun] = (new(1.5f), default, true),
+        [WorldObjectType.CountingCube] = (new(1f, 0.595f, 0.056f), default, false),
+        [WorldObjectType.AvatarSpawnRoleCreator] = (new(0.7f, 0.1f, 0.7f), default, false),
+        [CoinChest] = (new(0.65f, 0.4f, 0.8f), new(0f, -0.55f, 0f), false),
+    };
+
     static readonly Dictionary<WorldObjectType, byte> Spawns = new()
     {
         [WorldObjectType.SpawnPoint] = 1,
@@ -169,11 +185,11 @@ static class FeedThings
 
     public static IEnumerable<WorldObjectType> SpawnTypes => Spawns.Keys;
 
-    public static FeedThing Of(WorldObject obj, GameWorld world, bool off, bool hidden, bool ready, int seated, int level)
+    public static FeedThing Of(WorldObject obj, GameWorld world, bool off, bool hidden, bool ready, int seated, int level, Foe? foe)
     {
         int model = IsModel(obj) && obj.PrototypeId is int prototype ? prototype : 0;
         (Vector3 position, Quaternion turn, Vector3 scale) = Placed(obj, world);
-        return new FeedThing(world.Find(obj.ParentId) is null ? 0 : obj.ParentId, model, position, turn, scale, Traits(obj, world, off, hidden, ready, seated, level));
+        return new FeedThing(world.Find(obj.ParentId) is null ? 0 : obj.ParentId, model, position, turn, scale, Traits(obj, world, off, hidden, ready, seated, level, foe));
     }
 
     static (Vector3 Position, Quaternion Turn, Vector3 Scale) Placed(WorldObject obj, GameWorld world)
@@ -183,10 +199,20 @@ static class FeedThings
             return FeedBodies.Standing(bone, scale);
         if (FeedMovers.Start(obj, world) is (Vector3 start, Quaternion facing)) return (start, facing, scale);
         var turn = new Quaternion(obj.Rotation[0], obj.Rotation[1], obj.Rotation[2], obj.Rotation[3]);
-        return (ToVector(obj.Position), turn.LengthSquared() > 0f ? Quaternion.Normalize(turn) : Quaternion.Identity, scale);
+        turn = turn.LengthSquared() > 0f ? Quaternion.Normalize(turn) : Quaternion.Identity;
+        return (ToVector(obj.Position), obj.Type == Fan ? Tipped(turn, Number(obj.Data, "windPitch", 0f)) : turn, scale);
     }
 
-    static List<(FeedTrait, byte[])> Traits(WorldObject obj, GameWorld world, bool off, bool hidden, bool ready, int seated, int level)
+    static Quaternion Tipped(Quaternion turn, float pitch)
+    {
+        Vector3 right = Vector3.Transform(Vector3.UnitX, turn), up = Vector3.Transform(Vector3.UnitY, turn), front = Vector3.Transform(Vector3.UnitZ, turn);
+        bool upright = MathF.Abs(front.Y) < 0.999f;
+        float yaw = upright ? MathF.Atan2(front.X, front.Z) : MathF.Atan2(-right.Z, right.X), roll = upright ? MathF.Atan2(right.Y, up.Y) : 0f;
+        const float quarter = MathF.PI / 2f;
+        return Quaternion.CreateFromYawPitchRoll(yaw, pitch * MathF.PI / 180f - quarter, roll) * Quaternion.CreateFromAxisAngle(Vector3.UnitX, quarter);
+    }
+
+    static List<(FeedTrait, byte[])> Traits(WorldObject obj, GameWorld world, bool off, bool hidden, bool ready, int seated, int level, Foe? foe)
     {
         var traits = new List<(FeedTrait, byte[])>();
         void Add(FeedTrait trait, Action<FeedWriter>? write = null)
@@ -201,11 +227,18 @@ static class FeedThings
             writer.Write((byte)zone);
         });
 
-        if (hidden)
-        {
-            Add(FeedTrait.Ghost);
-            Add(FeedTrait.Hidden);
-        }
+        bool part = foe is not null && foe.Id != obj.Id, tower = obj.Type == WorldObjectType.SentryGun;
+        if (foe is { Mood: FoeMood.Down } && !tower) hidden = true;
+        if (hidden || part) Add(FeedTrait.Ghost);
+        if (hidden) Add(FeedTrait.Hidden);
+        if (foe is not null && !part)
+            Add(FeedTrait.Foe, writer =>
+            {
+                writer.Write((byte)foe.Mood);
+                writer.Write((byte)MathF.Ceiling(Math.Clamp(foe.Health, 0f, 1f) * byte.MaxValue));
+                writer.Write((byte)(foe.Team is Team team ? (int)team + 1 : 0));
+            });
+        else if (part) Add(FeedTrait.Spin, writer => writer.Size(new Vector3(0f, -Whirl(foe!.Mood), 0f)));
         if (FeedMovers.Slide(obj, world) is { } slide) Add(FeedTrait.Slide, writer => FeedMovers.Write(writer, slide));
         if (FeedMovers.Spin(obj, world) is Vector3 spin) Add(FeedTrait.Spin, writer => writer.Size(new Vector3(-spin.X, -spin.Y, spin.Z)));
         if (Spawns.TryGetValue(obj.Type, out byte team)) Add(FeedTrait.Spawn, writer => writer.Write(team));
@@ -225,12 +258,19 @@ static class FeedThings
         int price = (int)MathF.Max(Number(obj.Data, "gameCoinAmount", 0f), Number(obj.Data, "starAmount", 0f));
         int needed = (int)MathF.Max(Number(obj.Data, "levelAmount", 0f) is float asked && asked > level ? asked : 0f, Number(obj.Data, "RequiredRank", 0f));
         int side = obj.Data.Find(pair => pair.Key == "team").Value is int owner && Enum.IsDefined((Team)owner) ? owner + 1 : 0;
-        if (price > 0 || needed > 0 || side > 0 && !Spawns.ContainsKey(obj.Type))
+        if (price > 0 || needed > 0 || side > 0 && foe is null && !Spawns.ContainsKey(obj.Type))
             Add(FeedTrait.Barred, writer =>
             {
                 writer.Write((byte)side);
                 writer.Write((ushort)Math.Min(price, ushort.MaxValue));
                 writer.Write((ushort)Math.Min(needed, ushort.MaxValue));
+            });
+        if (Shells.TryGetValue(obj.Type, out (Vector3 Half, Vector3 Middle, bool Round) shell))
+            Add(FeedTrait.Shell, writer =>
+            {
+                writer.Size(shell.Half);
+                writer.Size(shell.Middle);
+                writer.Write(shell.Round);
             });
         if (Kinds.TryGetValue(obj.Type, out string? kind)) Add(FeedTrait.Kind, writer => writer.Text(kind));
 
@@ -272,6 +312,13 @@ static class FeedThings
                     writer.Write(0f);
                     writer.Color(Rgb(Value(obj.Data, "waterColor")) ?? 0x1A3380);
                     writer.Write(Value(obj.Data, "lethal") is true);
+                });
+                break;
+
+            case Fan when !off && Number(obj.Data, "windSize", 10f) is > 0f and float size:
+                Add(FeedTrait.Wind, writer =>
+                {
+                    foreach (float number in (float[])[WindHalf, WindFrom, WindFrom + size, WindPush * size, MathF.Sqrt(20f * size), WindThick]) writer.Write(number);
                 });
                 break;
 
@@ -317,6 +364,8 @@ static class FeedThings
         }
         return traits;
     }
+
+    static float Whirl(FoeMood mood) => Whirling * mood switch { FoeMood.Angry => 1f, FoeMood.Alert => 0.7f, _ => 0.3f };
 
     static string? SoundOf(WorldObject obj)
     {

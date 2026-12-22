@@ -8,6 +8,8 @@ sealed class FeedReader(byte[] data)
 {
     int _offset;
 
+    public bool Done => _offset >= data.Length;
+
     public byte Byte() => data[_offset++];
 
     public short Short() => BinaryPrimitives.ReadInt16LittleEndian(Take(sizeof(short)));

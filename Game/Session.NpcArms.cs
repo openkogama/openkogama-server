@@ -131,18 +131,21 @@ public sealed partial class Session
         if (seconds <= 0f) return;
 
         var done = new HashSet<Projectile>();
+        List<BodyTarget> foes = Foes.Bodies();
+        IReadOnlyList<BodyTarget> aimed = foes.Count == 0 ? bodies : [.. bodies, .. foes];
         foreach (Projectile projectile in flying)
         {
-            if (Weapons.Step(projectile, seconds, collision, Seen(projectile.LateMs, bodies, now)) is not ProjectileHit hit) continue;
+            IReadOnlyList<BodyTarget> near = projectile.Landed is null ? bodies : aimed;
+            if (Weapons.Step(projectile, seconds, collision, Seen(projectile.LateMs, near, now)) is not ProjectileHit hit) continue;
             done.Add(projectile);
-            if (projectile.Weapon.BlastRadius > 0f) Explode(projectile, hit.Point, bodies, now);
+            if (projectile.Weapon.BlastRadius > 0f) Explode(projectile, hit.Point, near, now);
             else if (hit.Body is BodyTarget body) Strike(projectile, body, now);
             projectile.Landed?.Invoke(hit);
         }
         lock (_projectiles) _projectiles.RemoveAll(done.Contains);
     }
 
-    List<BodyTarget> Targets()
+    internal List<BodyTarget> Targets()
     {
         var bodies = new List<BodyTarget>();
         foreach (Player player in Players)
@@ -175,11 +178,11 @@ public sealed partial class Session
         foreach (BodyTarget body in bodies)
         {
             if (body.Actor != rocket.Shooter && SameSide(rocket.Team, body.Team)) continue;
-            float falloff = Weapons.Falloff(Weapons.SurfaceDistance(point, body.Feet, body.Scale) / weapon.BlastRadius);
+            float falloff = Weapons.Falloff(Weapons.Gap(point, body) / weapon.BlastRadius);
             float damage = falloff * weapon.Damage;
             if (!(damage > 0f)) continue;
 
-            Vector3 away = Weapons.Center(body.Feet, body.Scale) - point;
+            Vector3 away = Weapons.Middle(body) - point;
             away = away.LengthSquared() > 1e-6f ? Vector3.Normalize(away) : Vector3.UnitY;
             away.Y += 0.1f;
             Vector3 impulse = Vector3.Normalize(away) * weapon.Impulse * falloff;
@@ -189,6 +192,14 @@ public sealed partial class Session
 
     void Deliver(BodyTarget body, int attacker, Interaction hit, long now)
     {
+        if (body.Foe != 0)
+        {
+            if (PlayerOf(attacker) is not Player by || World.Find(body.Foe) is not { } foe) return;
+            Foes.Struck(foe, by, hit);
+            foreach (Player told in Players)
+                if (told.InWorld && told.Feed is null) HitObject(told, foe.Id, attacker, hit);
+            return;
+        }
         if (NpcByActor(body.Actor) is Npc npc)
         {
             Hit(npc, attacker, hit, now);
@@ -201,13 +212,16 @@ public sealed partial class Session
     }
 
     public void HitPlayer(Player victim, int attackerActor, Interaction hit) =>
-        victim.Peer.Send(new EventData((byte)EventCode.WorldObjectRPCEvent)
+        HitObject(victim, VehicleOf(World.Find(victim.PlayAvatar)?.ParentId ?? -1)?.Id ?? victim.PlayAvatar, attackerActor, hit);
+
+    static void HitObject(Player told, int target, int attackerActor, Interaction hit) =>
+        told.Peer.Send(new EventData((byte)EventCode.WorldObjectRPCEvent)
         {
             Parameters =
             {
                 [(byte)ParameterKey.ActorNr] = attackerActor,
-                [(byte)ParameterKey.WorldObjectID] = VehicleOf(World.Find(victim.PlayAvatar)?.ParentId ?? -1)?.Id ?? victim.PlayAvatar,
-                [(byte)ParameterKey.WorldObjectRPCData] = new Dictionary<object, object?> { [(byte)0] = hit.ToBytes(victim.Build) },
+                [(byte)ParameterKey.WorldObjectID] = target,
+                [(byte)ParameterKey.WorldObjectRPCData] = new Dictionary<object, object?> { [(byte)0] = hit.ToBytes(told.Build) },
             },
         });
 

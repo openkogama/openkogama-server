@@ -10,7 +10,6 @@ public sealed class Round(Session session)
     const int PrepareMs = 5000;
 
     readonly HashSet<(int Collectible, int Actor)> _collected = [];
-    readonly Dictionary<int, (float Health, int DiedAt)> _ghosts = [];
     readonly object _sync = new();
     int _version;
 
@@ -57,25 +56,9 @@ public sealed class Round(Session session)
         if (count >= Limit(WorldObjectType.KillLimit)) End(GameStateReason.None, killer.Actor);
     }
 
-    public void GhostHit(Player shooter, WorldObject ghost, float damage)
+    public void GhostKilled(Player shooter)
     {
-        const float GhostHealth = 80f;
-        const int GhostRespawnMs = 15000;
-
         if (State != GameStateType.Round) return;
-
-        bool killed;
-        lock (_sync)
-        {
-            (float health, int diedAt) = _ghosts.GetValueOrDefault(ghost.Id, (GhostHealth, int.MinValue / 2));
-            if (session.Clock() - diedAt < GhostRespawnMs) return;
-
-            health -= damage;
-            killed = health < 0;
-            _ghosts[ghost.Id] = killed ? (GhostHealth, session.Clock()) : (health, diedAt);
-        }
-        if (!killed) return;
-
         int count = Score(shooter, GameStatCounterType.OculusKill);
         if (count >= Limit(WorldObjectType.OculusKillLimit)) End(GameStateReason.None, shooter.Actor);
     }
@@ -114,11 +97,8 @@ public sealed class Round(Session session)
 
     public void Start()
     {
-        lock (_sync)
-        {
-            _collected.Clear();
-            _ghosts.Clear();
-        }
+        lock (_sync) _collected.Clear();
+        session.Foes.Reset();
         Stats.Clear();
         session.ResetNpcCoins();
         session.World.ClearRuntimeEvents();

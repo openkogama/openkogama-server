@@ -24,6 +24,9 @@ sealed partial class FeedControls(Action<OperationCode, (ParameterKey Key, objec
     const float BlastRadius = 10f;
     const float BlastDamage = 150f;
     const float BlastImpulse = 3500f;
+    const float BurstRadius = 5f;
+    const float BurstDamage = 20f;
+    const float BurstImpulse = 1000f;
 
     readonly object _sync = new();
     readonly ConcurrentQueue<(int Actor, Interaction Hit)> _hits = new();
@@ -101,11 +104,27 @@ sealed partial class FeedControls(Action<OperationCode, (ParameterKey Key, objec
 
     public void Hit(int actor, Interaction hit) => _hits.Enqueue((actor, hit));
 
-    public void Blast(Vector3 at)
+    public bool Dead => _dead;
+
+    public void Blast(Vector3 at) => Blast(at, BlastRadius, BlastDamage, BlastImpulse, KilledBy.Explosive);
+
+    public void Burst(Vector3 at) => Blast(at, BurstRadius, BurstDamage, BurstImpulse, KilledBy.AdvancedGhost);
+
+    void Blast(Vector3 at, float radius, float damage, float impulse, KilledBy by)
     {
-        if (self.Pose is not { } pose || Weapons.SurfaceDistance(at, pose.Feet, 1f) is not (< BlastRadius and float distance)) return;
-        float share = 1f - distance / BlastRadius;
-        Hit(me.Actor, new Interaction(InteractionType.ProximityDamageAndImpulse, BlastDamage * share, UnityMath.Normalized(pose.Feet - at) * share * BlastImpulse, KilledBy.Explosive));
+        if (self.Pose is not { } pose || Weapons.SurfaceDistance(at, pose.Feet, 1f) is var distance && !(distance < radius)) return;
+        float share = 1f - distance / radius;
+        Hit(me.Actor, new Interaction(InteractionType.ProximityDamageAndImpulse, damage * share, UnityMath.Normalized(pose.Feet - at) * share * impulse, by));
+    }
+
+    public void Bumped(Foes.Touch touch)
+    {
+        if (touch.Actor == me.Actor) Hit(me.Actor, touch.Hit);
+    }
+
+    public void Rayed(Foes.Ray ray)
+    {
+        if (ray.Actor == me.Actor) Hit(me.Actor, new Interaction(ray.Ice ? InteractionType.SentryTowerIce : InteractionType.SentryTowerFire, 0f, Vector3.Zero, KilledBy.Environmental));
     }
 
     public void Tick()
@@ -129,6 +148,7 @@ sealed partial class FeedControls(Action<OperationCode, (ParameterKey Key, objec
                 Damage(actor, perSecond * seconds, KilledBy.FlameThrower, now);
             foreach ((int actor, float perSecond) in _packages.ApplyById(ModifierEffect.RayHealEnemyDamagePrSec, 0f))
                 Damage(actor, perSecond * seconds, KilledBy.RayHealGun, now);
+            if (_packages.Apply(ModifierEffect.EnvironmentDamagePrSec, 0f) is > 0f and float burning) Damage(me.Actor, burning * seconds, KilledBy.Fire, now);
             if (_packages.Apply(ModifierEffect.EnvironmentHealingPrSec, 0f) is > 0f and float healing && !_dead && self.Health < self.FullHealth)
             {
                 self.Health = MathF.Min(self.FullHealth, self.Health + healing * seconds);
@@ -222,7 +242,11 @@ sealed partial class FeedControls(Action<OperationCode, (ParameterKey Key, objec
                 _packages.Add(ModifierPackageType.Enlarged, actor);
                 break;
 
-            case InteractionType.IceGunHit:
+            case InteractionType.SentryTowerFire:
+                _packages.Add(ModifierPackageType.Fire);
+                break;
+
+            case InteractionType.IceGunHit or InteractionType.SentryTowerIce:
                 _packages.Add(ModifierPackageType.Frozen, actor);
                 break;
 

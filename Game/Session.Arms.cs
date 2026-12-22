@@ -9,6 +9,8 @@ public sealed partial class Session
     const float SwingTurn = 0.2f;
     const float PushLift = 0.2f;
 
+    public Foes Foes { get; }
+
     readonly Queue<(long At, List<BodyTarget> Bodies)> _seen = [];
 
     void Remember()
@@ -21,10 +23,12 @@ public sealed partial class Session
                 return;
             }
             long now = NpcClock();
-            _seen.Enqueue((now, Targets()));
+            _seen.Enqueue((now, Aimed()));
             while (_seen.Count > 2 && now - _seen.Peek().At > 2 * MaxLateMs) _seen.Dequeue();
         }
     }
+
+    List<BodyTarget> Aimed() => [.. Targets(), .. Foes.Bodies()];
 
     IReadOnlyList<BodyTarget> Seen(int lateMs, IReadOnlyList<BodyTarget> bodies, long now)
     {
@@ -58,10 +62,10 @@ public sealed partial class Session
         CollisionWorld collision = Collision(now);
         Vector3 push = Vector3.Normalize(new Vector3(direction.X, 0.02f, direction.Z));
         var struck = new List<BodyTarget>();
-        foreach (BodyTarget body in Seen(lateMs, Targets(), now))
+        foreach (BodyTarget body in Seen(lateMs, Aimed(), now))
         {
-            if (body.Actor == shooter.Actor || SameSide(shooter.Team, body.Team) || Weapons.SurfaceDistance(eye, body.Feet, body.Scale) > weapon.Range) continue;
-            Vector3 way = Weapons.Center(body.Feet, body.Scale) - eye;
+            if (body.Actor == shooter.Actor || SameSide(shooter.Team, body.Team) || Weapons.Gap(eye, body) > weapon.Range) continue;
+            Vector3 way = Weapons.Middle(body) - eye;
             float length = way.Length();
             if (length > 1e-3f && (Vector3.Dot(way / length, direction) < SwingTurn || collision.Cast(eye, way / length, new Vector3(0.01f), length) is not null)) continue;
             struck.Add(body);
@@ -76,12 +80,12 @@ public sealed partial class Session
         float reach = Collision(now).Cast(eye, direction, new Vector3(0.01f), weapon.Range)?.Distance ?? weapon.Range;
         Vector3 push = Vector3.Normalize(direction + Vector3.UnitY * PushLift) * weapon.Impulse * power;
         var struck = new List<BodyTarget>();
-        foreach (BodyTarget body in Seen(lateMs, Targets(), now))
+        foreach (BodyTarget body in Seen(lateMs, Aimed(), now))
         {
             if (body.Actor == shooter.Actor || SameSide(shooter.Team, body.Team)) continue;
-            Vector3 way = Weapons.Center(body.Feet, body.Scale) - eye;
+            Vector3 way = Weapons.Middle(body) - eye;
             float along = Math.Clamp(Vector3.Dot(way, direction), 0f, reach);
-            if (Weapons.SurfaceDistance(eye + direction * along, body.Feet, body.Scale) > weapon.Spread) continue;
+            if (Weapons.Gap(eye + direction * along, body) > weapon.Spread) continue;
             struck.Add(body);
             Deliver(body, shooter.Actor, new Interaction(weapon.Hit, weapon.Damage, push, weapon.KilledBy), now);
         }
@@ -95,9 +99,9 @@ public sealed partial class Session
         VoxelHit? wall = Collision(now).Cast(eye, direction, new Vector3(0.01f), reach);
         if (wall is VoxelHit stopped) reach = stopped.Distance;
         BodyTarget? target = null;
-        foreach (BodyTarget body in Seen(lateMs, Targets(), now))
+        foreach (BodyTarget body in Seen(lateMs, Aimed(), now))
         {
-            if (body.Actor == shooter.Actor || Weapons.RayCapsule(eye, direction, reach, body.Feet, body.Scale, weapon.Spread) is not (< float.MaxValue and float distance) || distance >= reach) continue;
+            if (body.Actor == shooter.Actor || Weapons.RayBody(eye, direction, reach, body, weapon.Spread) is not (< float.MaxValue and float distance) || distance >= reach) continue;
             reach = distance;
             target = body;
         }

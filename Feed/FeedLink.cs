@@ -25,6 +25,7 @@ public sealed class FeedLink : IMessageTranslator
     readonly TaskCompletionSource _moving = new(TaskCreationOptions.RunContinuationsAsynchronously);
     string _token = "";
     long _skyAt;
+    int _trip;
     FeedView? _view;
     FeedControls? _controls;
 
@@ -75,6 +76,7 @@ public sealed class FeedLink : IMessageTranslator
         using var writer = new FeedWriter(FeedMessage.Pong);
         writer.Write(message.Int());
         writer.Write(_peer.ServerTime);
+        _trip = message.Done ? 0 : message.Count();
         _send(writer.ToArray());
     }
 
@@ -85,14 +87,26 @@ public sealed class FeedLink : IMessageTranslator
         List<FeedLink> links = [.. session.Players.Select(player => player.Feed).OfType<FeedLink>()];
         if (links.Count == 0) return;
         HashSet<int> unpowered = session.Logic.Unpowered();
-        foreach (FeedLink link in links) link.Tick(unpowered);
+        var (rays, touches, fell) = session.Play ? session.Foes.Tick(unpowered, session.Players.Where(player => player.Feed is { Alive: true }).ToDictionary(player => player.Actor, player => player.Feed!.Late)) : ([], [], []);
+        foreach (FeedLink link in links) link.Tick(unpowered, rays, touches, fell);
     }
 
-    void Tick(HashSet<int> unpowered)
+    bool Alive => _controls is { Dead: false } && _self.Pose is not null;
+
+    int Late => Math.Min(_trip + FeedView.FoeStepMs, Session.MaxLateMs);
+
+    void Tick(HashSet<int> unpowered, List<Foes.Ray> rays, List<Foes.Touch> touches, List<Vector3> fell)
     {
         List<Vector3> blasts = [];
-        Show(view => blasts = view.Power(unpowered));
+        Show(view =>
+        {
+            blasts = view.Power(unpowered);
+            view.Foes(rays, fell);
+        });
         foreach (Vector3 blast in blasts) _controls?.Blast(blast);
+        foreach (Vector3 burst in fell) _controls?.Burst(burst);
+        foreach (Foes.Ray ray in rays) _controls?.Rayed(ray);
+        foreach (Foes.Touch touch in touches) _controls?.Bumped(touch);
         long now = Environment.TickCount64;
         if (now - _skyAt >= SkyEveryMs)
         {

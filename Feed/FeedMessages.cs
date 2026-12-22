@@ -34,6 +34,7 @@ enum FeedMessage : byte
     Round = 0x1D,
     Died = 0x1E,
     Wounds = 0x1F,
+    Ray = 0x20,
 }
 
 enum FeedAction : byte
@@ -76,6 +77,9 @@ enum FeedTrait : byte
     Seat = 15,
     Sound = 16,
     Barred = 17,
+    Foe = 18,
+    Wind = 19,
+    Shell = 20,
 }
 
 enum FeedZone : byte

@@ -205,7 +205,7 @@ public sealed partial class Session
 
     static bool Finite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
 
-    CollisionWorld Collision(long now)
+    internal CollisionWorld Collision(long now)
     {
         CollisionWorld? collision = _collision;
         if (collision is null || now - _collisionBuilt >= CollisionRefreshMs)

@@ -8,7 +8,11 @@ public sealed record WeaponSpec(
     AvatarItemType Item, float Interval, int MaxAmmo, float Speed, float Range, float Damage, float Impulse,
     int Pellets, float Spread, float BlastRadius, InteractionType Hit, KilledBy KilledBy);
 
-public sealed record BodyTarget(int Actor, Vector3 Feet, Team? Team, float Scale);
+public sealed record BodyTarget(int Actor, Vector3 Feet, Team? Team, float Scale)
+{
+    public float Ball { get; init; }
+    public int Foe { get; init; }
+}
 
 public sealed class Projectile(WeaponSpec weapon, int shooter, Team? team, Vector3 origin, Vector3 direction)
 {
@@ -102,7 +106,7 @@ public static class Weapons
         foreach (BodyTarget body in bodies)
         {
             if (body.Actor == projectile.Shooter) continue;
-            if (RayCapsule(from, projectile.Direction, nearest, body.Feet, body.Scale) is float distance && distance < nearest)
+            if (RayBody(from, projectile.Direction, nearest, body) is float distance && distance < nearest)
             {
                 nearest = distance;
                 struck = body;
@@ -118,6 +122,20 @@ public static class Weapons
         };
         return expired ? new ProjectileHit(projectile.Position, null, true) : null;
     }
+
+    public static float? RayBody(Vector3 origin, Vector3 direction, float length, BodyTarget body, float wide = 0f)
+    {
+        if (body.Ball <= 0f) return RayCapsule(origin, direction, length, body.Feet, body.Scale, wide);
+        Vector3 way = body.Feet - origin;
+        float along = Math.Clamp(Vector3.Dot(way, direction), 0f, length), radius = body.Ball + wide;
+        float gap = Vector3.DistanceSquared(way, direction * along);
+        return gap > radius * radius ? null : MathF.Max(0f, along - MathF.Sqrt(radius * radius - gap));
+    }
+
+    public static float Gap(Vector3 point, BodyTarget body) =>
+        body.Ball > 0f ? MathF.Max(0f, Vector3.Distance(point, body.Feet) - body.Ball) : SurfaceDistance(point, body.Feet, body.Scale);
+
+    public static Vector3 Middle(BodyTarget body) => body.Ball > 0f ? body.Feet : Center(body.Feet, body.Scale);
 
     public static float? RayCapsule(Vector3 origin, Vector3 direction, float length, Vector3 feet, float scale, float wide = 0f)
     {

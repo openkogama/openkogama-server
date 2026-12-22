@@ -19,7 +19,10 @@ sealed partial class FeedControls
 
     void Drink(WorldObject pickup)
     {
-        if (Pickup.ItemOf(pickup) is AvatarItemType item && Potions.TryGetValue(item, out ModifierPackageType package)) _packages.Add(package);
+        if (Pickup.ItemOf(pickup) is not AvatarItemType item || !Potions.TryGetValue(item, out ModifierPackageType package)) return;
+        if (package is ModifierPackageType.NinjaRun or ModifierPackageType.Mutant) _packages.Remove(ModifierPackageType.NinjaRun);
+        if (package == ModifierPackageType.NinjaRun) _packages.Remove(ModifierPackageType.Mutant);
+        _packages.Add(package);
     }
 
     void Empower()
@@ -32,6 +35,7 @@ sealed partial class FeedControls
         if (_packages.Has(ModifierEffect.DisableWeapons)) Disarm();
         float Power(ModifierEffect effect) => _packages.Apply(effect, Usual[effect]);
         show(view => view.Powers(Power(ModifierEffect.Speed), Power(ModifierEffect.JumpPower), Power(ModifierEffect.Scale),
-            _packages.Has(ModifierEffect.DisableWeapons), _packages.Has(ModifierEffect.DisableVehicles), _packages.Has(ModifierEffect.Invulnerable)));
+            _packages.Has(ModifierEffect.DisableWeapons), _packages.Has(ModifierEffect.DisableVehicles), _packages.Has(ModifierEffect.Invulnerable),
+            _packages.Has(ModifierPackageType.Frozen)));
     }
 }

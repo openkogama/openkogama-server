@@ -96,10 +96,9 @@ sealed class CollisionWorld
 
         bool Ghost(WorldObject obj)
         {
-            if (ghosts is null) return false;
             for (WorldObject? at = obj; at is not null; at = objects.GetValueOrDefault(at.ParentId))
             {
-                if (ghosts.Contains(at.Id)) return true;
+                if (at.Type == WorldObjectType.AdvancedGhost || ghosts?.Contains(at.Id) == true) return true;
                 if (at.ParentId == at.Id) return false;
             }
             return false;

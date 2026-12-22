@@ -43,6 +43,7 @@ public sealed partial class Session
         Theme = new WorldTheme(this);
         Logic.ResetAll();
         Teams = new Teams(this);
+        Foes = new Foes(this);
         Round = new Round(this);
         GamePasses = new GamePasses(this, worldId is not null);
         if (worldId is not null && World.FindFirst(WorldObjectType.GameBoosterDataObject) is null)

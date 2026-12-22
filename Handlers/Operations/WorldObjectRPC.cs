@@ -16,12 +16,8 @@ public sealed class WorldObjectRPC(Session session) : IOperationHandler
         int targetId = Convert.ToInt32(request[(byte)ParameterKey.WorldObjectID]);
         List<Interaction> interactions = Interaction.Parse(rpcData, session.For(peer)?.Build ?? ClientProtocols.ServerVersion);
 
-        if (session.For(peer) is Player shooter
-            && session.World.Find(targetId) is { Type: WorldObjectType.AdvancedGhost } ghost
-            && interactions.Find(interaction => interaction.Damage > 0f) is { Damage: > 0f } hit)
-        {
-            session.Round.GhostHit(shooter, ghost, hit.Damage);
-        }
+        if (session.For(peer) is Player shooter && session.World.Find(targetId) is { } target && Foes.Is(target))
+            foreach (Interaction hit in interactions) session.Foes.Struck(target, shooter, hit);
 
         if (session.For(peer) is Player attacker && interactions.Exists(interaction => interaction.Damage > 0f))
         {
