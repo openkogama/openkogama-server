@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using OpenKogama.Kogama;
 using OpenKogama.Photon;
 using OpenKogama.World;
@@ -43,7 +44,7 @@ public sealed class Logic(Session session)
     readonly Dictionary<int, bool> _inputs = [];
     readonly Dictionary<int, bool> _timerOutputs = [];
     readonly Dictionary<int, int> _timerVersions = [];
-    readonly Dictionary<int, (int Start, int Value)> _counts = [];
+    readonly ConcurrentDictionary<int, (int Start, int Value)> _counts = [];
     readonly Dictionary<int, bool> _pulses = [];
     readonly Dictionary<int, Driver> _drivers = [];
     readonly object _sync = new();
@@ -682,13 +683,8 @@ public sealed class Logic(Session session)
 
     public int Count(WorldObject obj)
     {
-        lock (_sync)
-        {
-            int start = StartingValue(obj);
-            if (_counts.TryGetValue(obj.Id, out var count) && count.Start == start) return count.Value;
-            _counts[obj.Id] = (start, start);
-            return start;
-        }
+        int start = StartingValue(obj);
+        return _counts.AddOrUpdate(obj.Id, (start, start), (_, count) => count.Start == start ? count : (start, start)).Value;
     }
 
     static EventData StayEvent(int id, int actor, bool on) => new((byte)(on ? EventCode.TriggerBoxStayBegin : EventCode.TriggerBoxStayEnd))
