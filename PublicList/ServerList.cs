@@ -31,6 +31,7 @@ public sealed class ServerList(int port, string bans)
         public bool Code => code;
         public string Title = "";
         public string[] Clients = [];
+        public bool Feed;
         public bool Thumbnail;
         public byte[]? Image;
         public string? ImageHash;
@@ -135,14 +136,18 @@ public sealed class ServerList(int port, string bans)
         var list = new JsonArray();
         foreach (Entry entry in visible.OrderByDescending(entry => players.GetValueOrDefault(entry.Address)).ThenByDescending(entry => played[entry.Address])
             .ThenBy(entry => entry.Title, StringComparer.OrdinalIgnoreCase))
-            list.Add(new JsonObject
+        {
+            var server = new JsonObject
             {
                 ["address"] = entry.Address,
                 ["title"] = entry.Title,
                 ["clients"] = new JsonArray([.. entry.Clients.Select(client => (JsonNode)client)]),
                 ["players"] = players.GetValueOrDefault(entry.Address),
                 ["thumbnail"] = entry.Image is not null && Pictured(entry),
-            });
+            };
+            if (entry.Feed) server["feed"] = true;
+            list.Add(server);
+        }
         return list.ToJsonString();
     }
 
@@ -296,6 +301,7 @@ public sealed class ServerList(int port, string bans)
             {
                 entry.Title = title;
                 entry.Clients = Clients(info);
+                entry.Feed = Feeds(info);
                 entry.Seen = now;
             }
             _moderation.JudgeTitle(title, entry.Address);
@@ -376,6 +382,7 @@ public sealed class ServerList(int port, string bans)
             {
                 entry.Title = title;
                 entry.Clients = Clients(server);
+                entry.Feed = Feeds(server);
                 entry.Thumbnail = server["thumbnail"]?.GetValue<string>() == "/api/server/thumbnail";
                 entry.Seen = Environment.TickCount64;
             }
@@ -463,6 +470,9 @@ public sealed class ServerList(int port, string bans)
             return [.. listed.Select(value => value?.GetValue<string>()?.Trim() ?? "").Where(client => client.Length is > 0 and <= 64).Take(MaxClients)];
         return source["version"]?.GetValue<string>() is { Length: > 0 and <= 64 } version ? [version] : [];
     }
+
+    static bool Feeds(JsonObject source) =>
+        source["features"] is JsonArray listed && listed.Any(feature => feature is JsonValue value && value.TryGetValue(out string? name) && name == Feed.FeedServer.Client);
 
     static async ValueTask<Stream> ConnectPublicAsync(SocketsHttpConnectionContext context, CancellationToken cancel)
     {

@@ -12,7 +12,7 @@ namespace OpenKogama.Feed;
 public sealed class FeedServer(PhotonServer server, SessionHost host, WebApi api)
 {
     public const int Protocol = 1;
-    const string Client = "feed";
+    public const string Client = "feed";
     const string Patches = "world-switch,teleport";
     const int MaxMessage = 1 << 20;
     const int MaxPlayers = 256;

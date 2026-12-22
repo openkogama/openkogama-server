@@ -85,9 +85,11 @@ try
         "clients accepts exact versions and inclusive ranges only");
     var gated = new WebApi { ServerInfo = filtered, SessionJson = (_, _, _, _, _) => "{}" };
     Check(gated.Route(Get("/session", ("mode", "play"), ("client", "3.5.25"))).Status == 403, "session refuses versions outside clients");
+    Check(!filtered.FeaturesNow().Contains("feed") && new ServerInfo { Clients = ["3.5.20", "feed"] }.FeaturesNow().Contains("feed"),
+        "a server that limits its clients offers the feed only when it lists it");
     using (JsonDocument server = JsonDocument.Parse(api.Route(Get("/api/server")).Body))
         Check(server.RootElement.GetProperty("features").EnumerateArray().Select(feature => feature.GetString()).ToHashSet()
-            .SetEquals(["player", "player-deflate", "content", "tcp", "low-latency"]), "the server lists what newer launchers may use");
+            .SetEquals(["player", "player-deflate", "content", "tcp", "low-latency", "feed"]), "the server lists what newer launchers may use");
     Check(api.Route(Get("/session", ("mode", "play"), ("ticket", "from-a-newer-launcher"), ("future", "1"))).Status == 200,
         "session ignores parameters it does not know, so newer launchers still get in");
     string issued = SessionTokens.Issue(4, " nightus ");

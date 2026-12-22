@@ -44,12 +44,13 @@ public sealed class ServerInfo
     public string AccountsUrl { get; init; } = "https://accounts.openkogama.org";
     public string[] Addresses { get; init; } = [];
 
-    public static readonly string[] Features = ["player", "player-deflate", "content", "tcp", "low-latency", "feed"];
+    public static readonly string[] Features = ["player", "player-deflate", "content", "tcp", "low-latency"];
 
     public string[] FeaturesNow()
     {
         string[] features = Accounts == AccountMode.Offline || CentralKey.Current is null ? Features
             : Accounts == AccountMode.Online ? [.. Features, "accounts", "accounts-required"] : [.. Features, "accounts"];
+        if (Allows(Feed.FeedServer.Client)) features = [.. features, Feed.FeedServer.Client];
         return ClientScripts.Any() ? [.. features, "scripts"] : features;
     }
 
