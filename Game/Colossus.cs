@@ -9,6 +9,7 @@ public static class Colossus
     public const int Empty = -1;
     const string OccupantKey = "occupantWOID";
 
+    public const int Biggest = 3;
     const byte SmallPackage = 17;
     const int DefaultSize = 1;
     static readonly string[] Sizes = ["S", "M", "L", "XL"];

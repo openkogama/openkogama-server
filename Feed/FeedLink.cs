@@ -26,6 +26,7 @@ public sealed class FeedLink : IMessageTranslator
     string _token = "";
     long _skyAt;
     int _trip;
+    OperationResponse? _answer;
     FeedView? _view;
     FeedControls? _controls;
 
@@ -133,6 +134,7 @@ public sealed class FeedLink : IMessageTranslator
     public OperationResponse? Outgoing(OperationResponse response)
     {
         if (response is { OperationCode: (byte)OperationCode.Join, ReturnCode: Reauths.ReauthCode }) _moving.TrySetResult();
+        _answer = response;
         return null;
     }
 
@@ -158,10 +160,12 @@ public sealed class FeedLink : IMessageTranslator
             if (_view is { } view) act(view);
     }
 
-    void Ask(OperationCode code, params (ParameterKey Key, object Value)[] parameters)
+    OperationResponse? Ask(OperationCode code, params (ParameterKey Key, object Value)[] parameters)
     {
         var request = new OperationRequest { OperationCode = (byte)code };
         foreach ((ParameterKey key, object value) in parameters) request.Parameters[(byte)key] = value;
+        _answer = null;
         _host.Handle(_peer, request);
+        return _answer is { } answer && answer.OperationCode == (byte)code ? answer : null;
     }
 }

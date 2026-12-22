@@ -50,6 +50,10 @@ static class FeedMovers
         return (FeedThings.ToVector(start.Position), Matrix4x4.Decompose(group, out _, out Quaternion turned, out _) ? Quaternion.Normalize(Quaternion.Inverse(turned) * facing) : facing);
     }
 
+    public static WorldObject? First(WorldObject group, GameWorld world) =>
+        KindOf(group) == PlatformGroup && FeedThings.Value(Blueprint(group), "ChildrenMap") is Pairs children && FeedThings.Value(Blueprint(group), "StartNode") is int first
+            && FeedThings.Value(children, first.ToString()) is int id ? world.Find(id) : null;
+
     public static void Write(FeedWriter writer, (Vector3 From, Vector3 To, float Seconds) slide)
     {
         writer.Write(ThereAndBack);
@@ -75,8 +79,12 @@ static class FeedMovers
 
     static Pairs Blueprint(WorldObject obj) => FeedThings.Value(obj.Data, "BlueprintData") as Pairs ?? [];
 
-    static Vector3 Vector(Pairs data, string key) =>
-        FeedThings.Value(data, key) is string text && text.Split(' ') is [var x, var y, var z] && Number(x) is float a && Number(y) is float b && Number(z) is float c
+    public static string Text(Vector3 way) => string.Create(CultureInfo.InvariantCulture, $"{way.X} {way.Y} {way.Z}");
+
+    static Vector3 Vector(Pairs data, string key) => FeedThings.Value(data, key) is string text ? Vector(text) : Vector3.Zero;
+
+    public static Vector3 Vector(string text) =>
+        text.Split(' ') is [var x, var y, var z] && Number(x) is float a && Number(y) is float b && Number(z) is float c
             ? new Vector3(a, b, c) : Vector3.Zero;
 
     static float? Number(string text) => float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out float value) && float.IsFinite(value) ? value : null;

@@ -10,7 +10,7 @@ using OpenKogama.World;
 
 namespace OpenKogama.Feed;
 
-sealed partial class FeedControls(Action<OperationCode, (ParameterKey Key, object Value)[]> ask, Session session, Player me, FeedSelf self, Action<Action<FeedView>> show)
+sealed partial class FeedControls(Func<OperationCode, (ParameterKey Key, object Value)[], OperationResponse?> ask, Session session, Player me, FeedSelf self, Action<Action<FeedView>> show)
 {
     const int TeamMessage = 8;
     const int NearbyMessage = 9;
@@ -98,6 +98,39 @@ sealed partial class FeedControls(Action<OperationCode, (ParameterKey Key, objec
 
                 case FeedAction.Team:
                     Side(message.Byte() - 1);
+                    break;
+
+                case FeedAction.Put:
+                    Put(message.Int(), message.Text(), message.Point(), message.Turn(), message.Single(), FeedModels.Changes(message));
+                    break;
+
+                case FeedAction.Move:
+                    Shift(message.Int(), message.Point(), message.Turn(), message.Byte() != 0);
+                    break;
+
+                case FeedAction.Remove:
+                    Remove(message.Int(), [.. Enumerable.Range(0, message.Count()).Select(_ => message.Int())]);
+                    break;
+
+                case FeedAction.Copy:
+                    Copy(message.Int(), message.Int(), message.Point(), message.Turn());
+                    break;
+
+                case FeedAction.Wire:
+                    Wire(message.Int(), message.Int(), message.Int(), message.Byte() != 0, message.Byte() != 0);
+                    break;
+
+                case FeedAction.Look when Builds:
+                    int looked = message.Int();
+                    show(view => view.Look(looked));
+                    break;
+
+                case FeedAction.Set:
+                    Set(message.Int(), message.Text(), message);
+                    break;
+
+                case FeedAction.Restore:
+                    Restore(message.Int(), message.Int());
                     break;
             }
     }

@@ -92,6 +92,8 @@ static class FeedMaterials
 
     public static byte[] Message => Table.Value;
 
+    public static List<(string Name, object Value)> Choices { get; } = [.. Looks.Select((look, id) => (look.Key, (object)(byte)id))];
+
     static byte[] Write()
     {
         using var writer = new FeedWriter(FeedMessage.Materials);

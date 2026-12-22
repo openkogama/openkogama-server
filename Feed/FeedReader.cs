@@ -22,6 +22,8 @@ sealed class FeedReader(byte[] data)
 
     public Vector3 Point() => new(Single(), Single(), -Single());
 
+    public Quaternion Turn() => new Quaternion(-Single(), -Single(), Single(), Single()) is var turn && turn.LengthSquared() > 0.0001f ? Quaternion.Normalize(turn) : Quaternion.Identity;
+
     public string Text() => Encoding.UTF8.GetString(Take(Count()));
 
     public ReadOnlySpan<byte> Take(int length)

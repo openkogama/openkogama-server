@@ -25,6 +25,8 @@ public sealed class Doors(Session session)
 
     public static bool Usable(WorldObject door) => Flag(door, "PlayersCanOpen");
 
+    public static bool Slides(WorldObject door) => (int)Number(door, "DoorType", Hinged) == Sliding;
+
     public bool Rests(WorldObject door)
     {
         lock (_sync) return Flag(door, "BeginOpen") != _hot.Contains(door.Id);
@@ -68,7 +70,7 @@ public sealed class Doors(Session session)
 
     float Wanted(WorldObject door)
     {
-        bool sliding = (int)Number(door, "DoorType", Hinged) == Sliding;
+        bool sliding = Slides(door);
         float open = Number(door, "OpenAt", sliding ? -5f : 90f), closed = Number(door, "CloseAt", sliding ? RestingAt : 0f);
         if (!session.Triggers.IsOn(door.Id, Flag(door, "BeginOpen") != _hot.Contains(door.Id))) return closed;
         return Flag(door, "ReverseOpenDirection") ? 2f * closed - open : open;
