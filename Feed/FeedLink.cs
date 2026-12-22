@@ -88,20 +88,22 @@ public sealed class FeedLink : IMessageTranslator
         if (links.Count == 0) return;
         HashSet<int> unpowered = session.Logic.Unpowered();
         var (rays, touches, fell) = session.Play ? session.Foes.Tick(unpowered, session.Players.Where(player => player.Feed is { Alive: true }).ToDictionary(player => player.Actor, player => player.Feed!.Late)) : ([], [], []);
-        foreach (FeedLink link in links) link.Tick(unpowered, rays, touches, fell);
+        List<int> doors = session.Play ? session.Doors.Tick(unpowered) : [];
+        foreach (FeedLink link in links) link.Tick(unpowered, rays, touches, fell, doors);
     }
 
     bool Alive => _controls is { Dead: false } && _self.Pose is not null;
 
     int Late => Math.Min(_trip + FeedView.FoeStepMs, Session.MaxLateMs);
 
-    void Tick(HashSet<int> unpowered, List<Foes.Ray> rays, List<Foes.Touch> touches, List<Vector3> fell)
+    void Tick(HashSet<int> unpowered, List<Foes.Ray> rays, List<Foes.Touch> touches, List<Vector3> fell, List<int> doors)
     {
         List<Vector3> blasts = [];
         Show(view =>
         {
             blasts = view.Power(unpowered);
             view.Foes(rays, fell);
+            view.Swung(doors);
         });
         foreach (Vector3 blast in blasts) _controls?.Blast(blast);
         foreach (Vector3 burst in fell) _controls?.Burst(burst);

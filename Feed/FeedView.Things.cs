@@ -10,6 +10,7 @@ sealed partial class FeedView
 {
     const int ThingsAtOnce = 1000;
     const int LongestGlideMs = 60_000;
+    const int SwingMs = 60;
     const byte Driver = 0;
     const byte SpawnedVehicle = 3;
     const byte SeatedVehicle = 4;
@@ -96,8 +97,25 @@ sealed partial class FeedView
         bool hidden = session.Play && _hiders.TryGetValue(obj.Id, out List<int>? hiders) && hiders.All(_unpowered.Contains);
         Foe? foe = session.Foes.Find(obj.Id) ?? (FeedThings.IsModel(obj) ? session.Foes.Find(obj.ParentId) : null);
         FeedThing thing = FeedThings.Of(obj, session.World, session.Play && _unpowered.Contains(obj.Id), hidden, !_taken.Contains(obj.Id), _seats.GetValueOrDefault(obj.Id), me.Level, foe);
+        if (session.Play && FeedThings.IsModel(obj) && Doors.Of(obj, session.World) is { } door)
+        {
+            (Vector3 position, Quaternion turn) = session.Doors.Placed(door, thing.Position, thing.Turn);
+            return thing with { Position = position, Turn = turn };
+        }
         return foe?.Id == obj.Id && _foes.TryGetValue(obj.Id, out FoeSeen? seen) && _things.TryGetValue(obj.Id, out FeedThing? known) && seen.MovedAt != 0
             ? thing with { Position = known.Position, Turn = known.Turn } : thing;
+    }
+
+    public void Swung(List<int> doors)
+    {
+        foreach (int id in doors)
+        {
+            if (!_things.TryGetValue(id, out FeedThing? known) || session.World.Find(id) is not { } model) continue;
+            FeedThing next = Thing(model);
+            if (known.SamePlace(next)) continue;
+            _things[id] = next;
+            Move(id, next, SwingMs);
+        }
     }
 
     void Refresh(int id)

@@ -358,6 +358,10 @@ static class FeedThings
                 Add(FeedTrait.Use, writer => writer.Text("vehicle"));
                 break;
 
+            case WorldObjectType.Door when Doors.Usable(obj):
+                Add(FeedTrait.Use, writer => writer.Text("door"));
+                break;
+
             case WorldObjectType.AvatarSpawnRoleCreator:
                 Add(FeedTrait.Use, writer => writer.Text("class"));
                 break;

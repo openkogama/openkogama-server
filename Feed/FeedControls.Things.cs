@@ -105,6 +105,10 @@ sealed partial class FeedControls
                 ask(OperationCode.LogicActivateRequest, [(ParameterKey.WorldObjectID, id), (ParameterKey.IsFiring, !session.Triggers.IsOn(id, Logic.StartsOn(obj)))]);
                 break;
 
+            case WorldObjectType.Door when Doors.Usable(obj):
+                ask(OperationCode.LogicActivateRequest, [(ParameterKey.WorldObjectID, id), (ParameterKey.IsFiring, !session.Doors.IsOpen(obj))]);
+                break;
+
             case WorldObjectType.AvatarSpawnRoleCreator:
                 ask(OperationCode.CreateSpawnRole, [(ParameterKey.WorldObjectID, id)]);
                 break;

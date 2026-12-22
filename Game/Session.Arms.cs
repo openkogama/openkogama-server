@@ -11,6 +11,8 @@ public sealed partial class Session
 
     public Foes Foes { get; }
 
+    public Doors Doors { get; }
+
     readonly Queue<(long At, List<BodyTarget> Bodies)> _seen = [];
 
     void Remember()

@@ -183,7 +183,7 @@ sealed partial class FeedView(Session session, Player me, FeedSelf self, Action<
         writer.Point(feet);
         writer.Write(yaw);
         writer.Write(session.Floor);
-        writer.Write(0);
+        writer.Write(session.World.FindFirst(WorldObjectType.CameraSettings) is { } camera ? FeedThings.Number(camera.Data, "distanceToAvatar", 0f) : 0f);
         send(writer.ToArray());
     }
 
