@@ -411,7 +411,7 @@ static class FeedThings
         return custom.Format != CustomSound.Prebuilt && ClientScripts.AddFile(custom.Data) is string id ? SoundFile + id : null;
     }
 
-    public static string SoundName(string url) => Path.GetFileNameWithoutExtension(url).ToLowerInvariant().Replace(SoundPrefix, "").Replace('_', '.');
+    public static string SoundName(string url) => FeedSounds.Key(Path.GetFileNameWithoutExtension(url).ToLowerInvariant().Replace(SoundPrefix, "").Replace('_', '.'));
 
     static string? BuiltKind(WorldObject obj) =>
         obj.Type == WorldObjectType.Blueprint ? FeedMovers.KindOf(obj) switch { PlatformGroup => "platform", Rotator => "rotator", _ => null }

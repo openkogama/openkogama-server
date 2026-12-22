@@ -287,7 +287,7 @@ static class FeedSettings
 
     static List<(string Name, object Value)> Sounds() =>
     [
-        .. StreamingAssets.For("2015").Assets.Where(asset => asset.Type == AmbientSound).Select(asset => (FeedThings.SoundName(asset.Path), (object)asset.Path)),
+        .. StreamingAssets.For("2015").Assets.Where(asset => asset.Type == AmbientSound).Select(asset => (Name: FeedThings.SoundName(asset.Path), (object)asset.Path)).Where(sound => sound.Name.Length > 0),
         .. CustomContent.Sounds.All.Where(sound => sound.Format != CustomSound.Prebuilt).Select(sound => (sound.Name, (object)sound.Url)),
     ];
 }
