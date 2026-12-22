@@ -1,3 +1,4 @@
+using System.Numerics;
 using OpenKogama.Game;
 using OpenKogama.Hosting;
 using OpenKogama.Kogama;
@@ -62,7 +63,21 @@ public sealed class FeedLink : IMessageTranslator
         _send(writer.ToArray());
     }
 
-    public void Tick() => _controls?.Tick();
+    public static void Tick(Session session)
+    {
+        List<FeedLink> links = [.. session.Players.Select(player => player.Feed).OfType<FeedLink>()];
+        if (links.Count == 0) return;
+        HashSet<int> unpowered = session.Logic.Unpowered();
+        foreach (FeedLink link in links) link.Tick(unpowered);
+    }
+
+    void Tick(HashSet<int> unpowered)
+    {
+        List<Vector3> blasts = [];
+        Show(view => blasts = view.Power(unpowered));
+        foreach (Vector3 blast in blasts) _controls?.Blast(blast);
+        _controls?.Tick();
+    }
 
     public void Open(Session session, Player me, Snapshot world)
     {

@@ -164,6 +164,13 @@ sealed partial class FeedView
         send(writer.ToArray());
     }
 
+    void Sit(int actor, bool seated)
+    {
+        if (!_others.TryGetValue(actor, out Other? other) || other.Seated == seated) return;
+        other.Seated = seated;
+        if (actor != me.Actor) Pose(actor, other, 0);
+    }
+
     void Changed(int actor, Other other, int avatarId, Dictionary<object, object?> runtime)
     {
         if (actor == me.Actor) return;
@@ -291,7 +298,7 @@ sealed partial class FeedView
         Place(feet, yaw, why);
     }
 
-    void Place(Vector3 feet, float yaw, FeedPlace why)
+    public void Place(Vector3 feet, float yaw, FeedPlace why)
     {
         self.Expect(feet);
         using var writer = new FeedWriter(FeedMessage.Place);

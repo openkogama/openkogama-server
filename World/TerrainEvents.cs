@@ -21,6 +21,16 @@ public static class TerrainEvents
         return (BinaryPrimitives.ReadInt16BigEndian(position), BinaryPrimitives.ReadInt16BigEndian(position[2..]), BinaryPrimitives.ReadInt16BigEndian(position[4..]));
     }
 
+    public static byte[] At(byte type, short x, short y, short z)
+    {
+        var runtimeEvent = new byte[Length];
+        runtimeEvent[0] = type;
+        BinaryPrimitives.WriteInt16BigEndian(runtimeEvent.AsSpan(1), x);
+        BinaryPrimitives.WriteInt16BigEndian(runtimeEvent.AsSpan(3), y);
+        BinaryPrimitives.WriteInt16BigEndian(runtimeEvent.AsSpan(5), z);
+        return runtimeEvent;
+    }
+
     public static List<byte[]> Compact(IEnumerable<byte[]> runtimeEvents)
     {
         var kept = new List<byte[]?>();

@@ -1,3 +1,7 @@
+using System.Numerics;
+using OpenKogama.Game;
+using OpenKogama.Kogama;
+using OpenKogama.Photon;
 using OpenKogama.World;
 
 namespace OpenKogama.Feed;
@@ -5,11 +9,22 @@ namespace OpenKogama.Feed;
 sealed partial class FeedView
 {
     const int ThingsAtOnce = 1000;
+    const int LongestGlideMs = 60_000;
+    const byte Driver = 0;
+    const byte SpawnedVehicle = 3;
+    const byte SeatedVehicle = 4;
+    const string Explosion = "explosion";
+    const float ExplosiveRadius = 10f;
+    const byte ExplosiveBlast = 3;
 
     readonly Dictionary<int, FeedThing> _things = [];
+    readonly Dictionary<int, int> _stamps = [];
+    readonly Dictionary<int, int> _seats = [];
     readonly HashSet<int> _models = [];
+    readonly HashSet<int> _taken = [];
     HashSet<int> _unpowered = [];
     Dictionary<int, List<int>> _hiders = [];
+    FeedRubble? _rubble;
 
     void Add(Snapshot added)
     {
@@ -20,6 +35,8 @@ sealed partial class FeedView
         {
             if (FeedThings.IsPlayer(obj) || players.Contains(obj.ParentId)) players.Add(obj.Id);
             else if (FeedThings.Shown(obj)) shown.Add(obj);
+            if (FeedThings.PickupOf(obj) is not null && !session.PickupReady(obj.Id)) _taken.Add(obj.Id);
+            if (FeedThings.IsPlayer(obj) && obj.Owner is int actor && session.World.Find(obj.ParentId) is { } parent && Vehicles.Types.Contains(parent.Type)) _seats[parent.Id] = actor;
         }
 
         foreach (WorldObject[] part in shown.Chunk(ThingsAtOnce))
@@ -77,7 +94,252 @@ sealed partial class FeedView
     FeedThing Thing(WorldObject obj)
     {
         bool hidden = session.Play && _hiders.TryGetValue(obj.Id, out List<int>? hiders) && hiders.All(_unpowered.Contains);
-        return FeedThings.Of(obj, session.World, session.Play && _unpowered.Contains(obj.Id), hidden, true, 0);
+        return FeedThings.Of(obj, session.World, session.Play && _unpowered.Contains(obj.Id), hidden, !_taken.Contains(obj.Id), _seats.GetValueOrDefault(obj.Id));
+    }
+
+    void Refresh(int id)
+    {
+        if (session.World.Find(id) is { } obj) Refresh(obj);
+    }
+
+    void Refresh(WorldObject obj)
+    {
+        if (!_things.TryGetValue(obj.Id, out FeedThing? known)) return;
+        FeedThing next = Thing(obj);
+        _things[obj.Id] = next;
+        if (!known.SameThing(next))
+        {
+            Model(next.Model);
+            Things([(obj.Id, next)]);
+            return;
+        }
+        if (!known.SamePlace(next)) Move(obj.Id, next, 0);
+
+        List<(FeedTrait Trait, byte[] Data)> changed = [.. next.Traits.Where(trait => !known.Traits.Exists(old => old.Trait == trait.Trait && old.Data.AsSpan().SequenceEqual(trait.Data)))];
+        List<FeedTrait> gone = [.. known.Traits.Select(trait => trait.Trait).Where(trait => !next.Traits.Exists(left => left.Trait == trait))];
+        if (changed.Count + gone.Count == 0) return;
+        using var writer = new FeedWriter(FeedMessage.Traits);
+        writer.Write(obj.Id);
+        Traits(writer, changed, gone);
+        send(writer.ToArray());
+    }
+
+    void Move(int id, FeedThing thing, int glide)
+    {
+        using var writer = new FeedWriter(FeedMessage.Move);
+        writer.Write(id);
+        writer.Point(thing.Position);
+        writer.Turn(thing.Turn);
+        writer.Size(thing.Scale);
+        writer.Write((ushort)glide);
+        send(writer.ToArray());
+    }
+
+    void Glide(int id, EventData data)
+    {
+        if (!_things.TryGetValue(id, out FeedThing? thing) || Point(data) is not Vector3 position) return;
+        int stamp = Number(data, ParameterKey.Timestamp);
+        bool jump = data[(byte)ParameterKey.TransformPackageType] is (byte)TransformPackage.Teleport;
+        int glide = jump || !_stamps.TryGetValue(id, out int last) ? 0 : Math.Clamp(stamp - last, 0, LongestGlideMs);
+        _stamps[id] = stamp;
+        thing = thing with { Position = position, Turn = Exact(id, data) ?? thing.Turn };
+        _things[id] = thing;
+        Move(id, thing, glide);
+    }
+
+    Quaternion? Exact(int id, EventData data)
+    {
+        if (data[(byte)ParameterKey.ByteRotation] is byte[] packed && session.World.Find(id) is { } obj
+            && QuaternionCompression.ToBytes(obj.Rotation[0], obj.Rotation[1], obj.Rotation[2], obj.Rotation[3]).AsSpan().SequenceEqual(packed))
+            return Quaternion.Normalize(new Quaternion(obj.Rotation[0], obj.Rotation[1], obj.Rotation[2], obj.Rotation[3]));
+        return Turn(data);
+    }
+
+    void Gone(int id)
+    {
+        if (!_things.ContainsKey(id)) return;
+        var gone = new HashSet<int> { id };
+        for (int count = 0; count != gone.Count;)
+        {
+            count = gone.Count;
+            foreach ((int child, FeedThing thing) in _things)
+                if (gone.Contains(thing.Parent)) gone.Add(child);
+        }
+        foreach (int each in gone)
+        {
+            _things.Remove(each);
+            _stamps.Remove(each);
+            _seats.Remove(each);
+        }
+        using var writer = new FeedWriter(FeedMessage.Gone);
+        writer.Write((ushort)1);
+        writer.Write(id);
+        send(writer.ToArray());
+    }
+
+    void Changed(int id, EventData data)
+    {
+        if (session.World.Find(id) is not { } obj || !_things.ContainsKey(id)) return;
+        List<(string Key, PackedType Type, object Value)> values = [.. obj.Data];
+        if ((EventCode)data.Code != EventCode.RemoveWorldObjectDataPartial) PackedData.Merge(values, Table(data, ParameterKey.WorldObjectData));
+        Refresh(new WorldObject
+        {
+            Id = obj.Id,
+            ParentId = obj.ParentId,
+            Type = obj.Type,
+            Position = obj.Position,
+            Rotation = obj.Rotation,
+            Scale = obj.Scale,
+            Data = values,
+            Owner = obj.Owner,
+            Runtime = obj.Runtime,
+        });
+        if (obj.Type != WorldObjectType.Blueprint) return;
+        foreach (int child in _things.Where(entry => entry.Value.Parent == id).Select(entry => entry.Key).ToList()) Refresh(child);
+    }
+
+    void Edited(int prototype, byte[] changes)
+    {
+        if (!_models.Contains(prototype)) return;
+        foreach (byte[] edit in FeedModels.Edits(prototype, CubeModel.Changes(changes))) send(edit);
+    }
+
+    void Scaled(int prototype)
+    {
+        foreach (int id in _things.Where(entry => entry.Value.Model == prototype).Select(entry => entry.Key).ToList()) Refresh(id);
+    }
+
+    void Ungrouped(int group)
+    {
+        foreach (int child in _things.Where(entry => entry.Value.Parent == group).Select(entry => entry.Key).ToList()) Refresh(child);
+        Gone(group);
+    }
+
+    void Linked()
+    {
+        Dictionary<int, List<int>> before = _hiders;
+        _hiders = Hiders();
+        foreach (int id in before.Keys.Union(_hiders.Keys)) Refresh(id);
+    }
+
+    public List<Vector3> Power(HashSet<int> unpowered)
+    {
+        if (unpowered.SetEquals(_unpowered)) return [];
+        List<Vector3> blasts = [.. _unpowered.Where(id => !unpowered.Contains(id) && session.World.Find(id)?.Type == WorldObjectType.Explosives)
+            .Select(id => session.World.WorldMatrix(id).Translation)];
+        HashSet<int> changed = [.. unpowered];
+        changed.SymmetricExceptWith(_unpowered);
+        _unpowered = unpowered;
+        foreach (int id in changed) Refresh(id);
+        foreach ((int id, List<int> hiders) in _hiders)
+            if (hiders.Exists(changed.Contains)) Refresh(id);
+        foreach (Vector3 blast in blasts)
+        {
+            Effect(Explosion, blast, Vector3.Zero, ExplosiveRadius);
+            if (Rubble() is { } rubble) Broke([rubble.Blast(ExplosiveBlast, blast)]);
+        }
+        return blasts;
+    }
+
+    void Seated(EventData data, byte vehicleKey)
+    {
+        Dictionary<object, object?> ids = Table(data, ParameterKey.WorldObjectIDs);
+        if (ids.GetValueOrDefault(vehicleKey) is not int vehicle || ids.GetValueOrDefault(Driver) is not int driver) return;
+        if (!_things.ContainsKey(vehicle)) Add(session.World.SubtreeSnapshot(vehicle));
+        if (session.World.Find(driver)?.Owner is not int actor) return;
+        Seat(vehicle, actor);
+    }
+
+    void Seat(int vehicle, int actor)
+    {
+        foreach (int left in _seats.Where(entry => entry.Value == actor && entry.Key != vehicle).Select(entry => entry.Key).ToList()) Free(left);
+        _seats[vehicle] = actor;
+        Refresh(vehicle);
+        Sit(actor, true);
+    }
+
+    void Unseated(int avatar)
+    {
+        if (session.World.Find(avatar)?.Owner is not int actor) return;
+        foreach (int left in _seats.Where(entry => entry.Value == actor).Select(entry => entry.Key).ToList()) Free(left);
+        Sit(actor, false);
+    }
+
+    void Free(int vehicle)
+    {
+        _seats.Remove(vehicle);
+        Refresh(vehicle);
+    }
+
+    public void Picked(int id, bool ready)
+    {
+        if (ready ? _taken.Remove(id) : _taken.Add(id)) Refresh(id);
+    }
+
+    FeedRubble? Rubble() => _rubble ??=
+        Terrain(WorldObjectType.CubeModelPrototypeTerrain) is { } coarse && Terrain(WorldObjectType.CubeModelTerrainFineGrained) is { } fine ? new FeedRubble(coarse, fine) : null;
+
+    Prototype? Terrain(WorldObjectType type) => session.World.FindFirst(type)?.PrototypeId is int id ? session.World.FindPrototype(id) : null;
+
+    void Broke(IReadOnlyList<byte[]> runtimeEvents)
+    {
+        if (runtimeEvents.Count == 0 || Rubble() is not { } rubble) return;
+        var coarse = new List<(CubeAction, short, short, short, byte[]?)>();
+        var fine = new List<(CubeAction, short, short, short, byte[]?)>();
+        foreach (byte[] runtimeEvent in runtimeEvents)
+        {
+            (var blocks, var pieces) = rubble.Apply(runtimeEvent);
+            coarse.AddRange(blocks);
+            fine.AddRange(pieces);
+        }
+        foreach (byte[] edit in FeedModels.Edits(rubble.Coarse, coarse).Concat(FeedModels.Edits(rubble.Fine, fine))) send(edit);
+    }
+
+    void Blown(byte[] runtimeEvent)
+    {
+        Broke([runtimeEvent]);
+        if (Rubble() is { } rubble && TerrainEvents.Valid(runtimeEvent) && FeedRubble.RadiusOf(runtimeEvent[0]) is float radius)
+            Effect(Explosion, rubble.Center(TerrainEvents.Cube(runtimeEvent)), Vector3.Zero, radius);
+    }
+
+    public void Correct(int model, IEnumerable<(CubeAction Action, short X, short Y, short Z, byte[]? Cube)> asked)
+    {
+        if (session.World.FindPrototype(model) is not { } prototype || !_models.Contains(model)) return;
+        var kept = new List<(CubeAction, short, short, short, byte[]?)>();
+        foreach ((_, short x, short y, short z, byte[]? cube) in asked)
+        {
+            byte[]? actual = prototype.Cubes.Get(x, y, z);
+            if (actual is null ? cube is not null : cube is null || !FeedModels.Same(actual, cube))
+                kept.Add((actual is null ? CubeAction.Deleted : CubeAction.Added, x, y, z, actual is null ? null : FeedModels.One(actual)));
+        }
+        foreach (byte[] edit in FeedModels.Edits(model, kept)) send(edit);
+    }
+
+    void Restarted()
+    {
+        List<int> taken = [.. _taken];
+        _taken.Clear();
+        foreach (int id in taken) Refresh(id);
+        self.Checkpoint = null;
+        Place(FeedPlace.Spawn);
+    }
+
+    void Mended()
+    {
+        if (Rubble() is not { } rubble) return;
+        _rubble = null;
+        foreach (int id in new[] { rubble.Coarse, rubble.Fine })
+            if (_models.Remove(id)) Model(id);
+    }
+
+    void Effect(string key, Vector3 at, Vector3 direction, float amount)
+    {
+        using var writer = new FeedWriter(FeedMessage.Effect);
+        writer.Text(key);
+        writer.Point(at);
+        writer.Point(direction);
+        writer.Write(amount);
+        send(writer.ToArray());
     }
 
     Dictionary<int, List<int>> Hiders()

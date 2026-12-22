@@ -15,9 +15,6 @@ static class FeedMaterials
         Breakable = 8,
     }
 
-    const int Newer = 59;
-    const int Toughness = 4;
-
     static readonly (string Key, uint Color, Look Look)[] Looks =
     [
         ("red.light", 0xB3342A, Look.Solid),
@@ -48,7 +45,7 @@ static class FeedMaterials
         ("ice", 0x7CC5ED, Look.Clear),
         ("lava", 0x332019, Look.Liquid | Look.Glowing),
         ("bounce", 0x60211A, Look.Solid),
-        ("acid", 0xABDF00, Look.Liquid | Look.Glowing),
+        ("acid", 0xABDF00, Look.Liquid),
         ("climb", 0x838386, Look.Solid),
         ("brick", 0x784325, Look.Solid),
         ("wood", 0x705129, Look.Solid),
@@ -84,10 +81,10 @@ static class FeedMaterials
         ("machinery", 0x5B5F63, Look.Solid),
         ("metal.embossed", 0x8A8C8E, Look.Solid),
         ("scrolling", 0x2F6FB0, Look.Solid),
-        ("kill", 0xC81E1E, Look.Glowing),
-        ("heal", 0x3CC86E, Look.Glowing),
-        ("slow", 0x7A56B4, Look.Glowing),
-        ("speed", 0xE8B020, Look.Glowing),
+        ("kill", 0xC81E1E, Look.Solid),
+        ("heal", 0x3CC86E, Look.Solid),
+        ("slow", 0x7A56B4, Look.Solid),
+        ("speed", 0xE8B020, Look.Solid),
         ("crumble", 0x94785C, Look.Solid),
     ];
 
@@ -97,14 +94,13 @@ static class FeedMaterials
 
     static byte[] Write()
     {
-        List<Material> materials = [.. Materials.For("2015").Where(material => material.Id < Newer), .. Materials.For("2025").Where(material => material.Id >= Newer)];
         using var writer = new FeedWriter(FeedMessage.Materials);
         writer.Write((byte)Looks.Length);
         for (int id = 0; id < Looks.Length; id++)
         {
             (string key, uint color, Look look) = Looks[id];
             MaterialPhysics physics = MaterialPhysics.For((byte)id);
-            float toughness = materials.Find(material => material.Id == id)?.Physical is { Length: > Toughness } physical ? physical[Toughness] : 0f;
+            float toughness = AntiCheat.Tough((byte)id);
             (byte effect, float amount) = EffectOf(physics.Package);
             writer.Write((byte)id);
             writer.Text(key);

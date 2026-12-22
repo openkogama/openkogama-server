@@ -100,6 +100,8 @@ static class FeedModels
         return (model, [.. changes]);
     }
 
+    public static byte[] One(byte[] cube) => [(byte)(cube[0] & Shape), .. cube[1..]];
+
     static IEnumerable<(short X, short Y, short Z, byte[]? Cube)> Single((CubeAction Action, short X, short Y, short Z, byte[]? Cube) change) =>
         Enumerable.Range(0, change.Cube is null ? 1 : CubeModel.Row(change.Cube)).Select(step => ((short)(change.X + step), change.Y, change.Z, change.Cube));
 
@@ -123,7 +125,7 @@ static class FeedModels
         foreach (Face side in SideOrder) writer.Write(CubeShape.Material(cube, side));
     }
 
-    static bool Same(byte[] a, byte[] b) =>
+    public static bool Same(byte[] a, byte[] b) =>
         ReferenceEquals(a, b) || (a[0] & Shape) == (b[0] & Shape) && a.AsSpan(1).SequenceEqual(b.AsSpan(1));
 
     static long Order(int x, int y, int z) =>

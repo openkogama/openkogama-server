@@ -116,7 +116,7 @@ sealed class PluginPlayer(Player player, Session session) : IPlayer
 
     public bool GiveLightningSpeed() => Playing && Boosts.LightningSpeed(session, player);
 
-    public bool Teleport(Vector3 position, TeleportMethod method) => method switch
+    public bool Teleport(Vector3 position, TeleportMethod method) => player.Feed is not null ? (Playing || Building) && Teleports.Direct(player, position) : method switch
     {
         TeleportMethod.HiddenVehicle => Free && Teleports.HiddenVehicle(session, player, position),
         TeleportMethod.Teleporter => Playing && Teleports.Teleporter(session, player, position),
@@ -137,7 +137,7 @@ sealed class PluginPlayer(Player player, Session session) : IPlayer
     {
         if (!Playing || session.World.Find(player.PlayAvatar) is not { } avatar) return false;
         if (session.World.Find(avatar.ParentId) is not { } vehicle || !Vehicles.Types.Contains(vehicle.Type)) return false;
-        if (player.Peer.Translator is not Kogama.Protocols.OperationRemap remap || !remap.Knows(Kogama.EventCode.ForceDetachWorldObjectFromVehicle)) return false;
+        if (!player.Takes(Kogama.EventCode.ForceDetachWorldObjectFromVehicle)) return false;
         player.Peer.Send(new Photon.EventData((byte)Kogama.EventCode.ForceDetachWorldObjectFromVehicle)
         {
             Parameters = { [(byte)Kogama.ParameterKey.WorldObjectIDs] = new[] { vehicle.Id, avatar.Id } },

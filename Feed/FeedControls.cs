@@ -10,7 +10,7 @@ using OpenKogama.World;
 
 namespace OpenKogama.Feed;
 
-sealed class FeedControls(Action<OperationCode, (ParameterKey Key, object Value)[]> ask, Session session, Player me, FeedSelf self, Action<Action<FeedView>> show)
+sealed partial class FeedControls(Action<OperationCode, (ParameterKey Key, object Value)[]> ask, Session session, Player me, FeedSelf self, Action<Action<FeedView>> show)
 {
     const int TeamMessage = 8;
     const int NearbyMessage = 9;
@@ -21,6 +21,9 @@ sealed class FeedControls(Action<OperationCode, (ParameterKey Key, object Value)
     const float HeadStep = 0.05f;
     const long StopAfterMs = 300;
     const long BlameMs = 4000;
+    const float BlastRadius = 10f;
+    const float BlastDamage = 150f;
+    const float BlastImpulse = 3500f;
 
     readonly object _sync = new();
     readonly ConcurrentQueue<(int Actor, Interaction Hit)> _hits = new();
@@ -53,10 +56,37 @@ sealed class FeedControls(Action<OperationCode, (ParameterKey Key, object Value)
                 case FeedAction.Respawn:
                     Respawn();
                     break;
+
+                case FeedAction.Touch:
+                    Touch(message.Int(), message.Byte() != 0);
+                    break;
+
+                case FeedAction.Use:
+                    Use(message.Int());
+                    break;
+
+                case FeedAction.Take:
+                    Take(message.Int());
+                    break;
+
+                case FeedAction.Finish:
+                    Finish(message.Int());
+                    break;
+
+                case FeedAction.Edit:
+                    Edit(message);
+                    break;
             }
     }
 
     public void Hit(int actor, Interaction hit) => _hits.Enqueue((actor, hit));
+
+    public void Blast(Vector3 at)
+    {
+        if (self.Pose is not { } pose || Weapons.SurfaceDistance(at, pose.Feet, 1f) is not (< BlastRadius and float distance)) return;
+        float share = 1f - distance / BlastRadius;
+        Hit(me.Actor, new Interaction(InteractionType.ProximityDamageAndImpulse, BlastDamage * share, UnityMath.Normalized(pose.Feet - at) * share * BlastImpulse, KilledBy.Explosive));
+    }
 
     public void Tick()
     {
@@ -102,7 +132,7 @@ sealed class FeedControls(Action<OperationCode, (ParameterKey Key, object Value)
         float[] turn = pose.Rotation;
         ask(OperationCode.UpdateWorldObject,
         [
-            (ParameterKey.WorldObjectID, me.ActiveSpawnRole),
+            (ParameterKey.WorldObjectID, Vehicle ?? me.ActiveSpawnRole),
             (ParameterKey.Timestamp, me.Peer.ServerTime),
             (ParameterKey.PosX, pose.Feet.X),
             (ParameterKey.PosY, pose.Feet.Y),
@@ -162,7 +192,7 @@ sealed class FeedControls(Action<OperationCode, (ParameterKey Key, object Value)
     {
         if (_dead || !(amount > 0f) || _packages.Has(ModifierEffect.Invulnerable)) return;
         self.Health = MathF.Max(0f, self.Health - amount);
-        _attacker = (actor, with, now);
+        if (actor != me.Actor) _attacker = (actor, with, now);
         if (self.Health > 0f) Change(new() { ["health"] = self.Health });
         else Die(actor, with);
         show(view => view.Vitals());

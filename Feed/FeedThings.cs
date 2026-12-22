@@ -42,6 +42,8 @@ static class FeedThings
 
     static readonly Dictionary<WorldObjectType, string> Kinds = new()
     {
+        [WorldObjectType.CubeModelPrototypeTerrain] = "terrain",
+        [WorldObjectType.CubeModelTerrainFineGrained] = "rubble",
         [WorldObjectType.TriggerBox] = "trigger",
         [WorldObjectType.Mover] = "mover",
         [WorldObjectType.Path] = "path",
@@ -156,13 +158,17 @@ static class FeedThings
 
     public static Team? TeamOf(WorldObject spawn) => Spawns.TryGetValue(spawn.Type, out byte team) ? (Team)(team - 1) : null;
 
+    public static bool IsCoin(WorldObject obj) => obj.Type is Coin or CoinChest;
+
+    public static bool TakenOnce(WorldObject obj) => IsCoin(obj) || obj.Type is WorldObjectType.GamePoint or WorldObjectType.GamePointChest;
+
     public static IEnumerable<WorldObjectType> SpawnTypes => Spawns.Keys;
 
     public static FeedThing Of(WorldObject obj, GameWorld world, bool off, bool hidden, bool ready, int seated)
     {
         int model = IsModel(obj) && obj.PrototypeId is int prototype ? prototype : 0;
         (Vector3 position, Quaternion turn, Vector3 scale) = Placed(obj, world);
-        return new FeedThing(world.Find(obj.ParentId) is null ? 0 : obj.ParentId, model, position, turn, scale, Traits(obj, off, hidden, ready, seated));
+        return new FeedThing(world.Find(obj.ParentId) is null ? 0 : obj.ParentId, model, position, turn, scale, Traits(obj, world, off, hidden, ready, seated));
     }
 
     static (Vector3 Position, Quaternion Turn, Vector3 Scale) Placed(WorldObject obj, GameWorld world)
@@ -170,11 +176,12 @@ static class FeedThings
         Vector3 scale = IsModel(obj) && obj.PrototypeId is int id && world.FindPrototype(id) is { } prototype ? new Vector3(prototype.Scale) : ToVector(obj.Scale);
         if (world.Find(obj.ParentId) is { Type: WorldObjectType.Blueprint } parent && FeedBodies.PartOf(parent, obj.Id) is int bone)
             return FeedBodies.Standing(bone, scale);
+        if (FeedMovers.Start(obj, world) is (Vector3 start, Quaternion facing)) return (start, facing, scale);
         var turn = new Quaternion(obj.Rotation[0], obj.Rotation[1], obj.Rotation[2], obj.Rotation[3]);
         return (ToVector(obj.Position), turn.LengthSquared() > 0f ? Quaternion.Normalize(turn) : Quaternion.Identity, scale);
     }
 
-    static List<(FeedTrait, byte[])> Traits(WorldObject obj, bool off, bool hidden, bool ready, int seated)
+    static List<(FeedTrait, byte[])> Traits(WorldObject obj, GameWorld world, bool off, bool hidden, bool ready, int seated)
     {
         var traits = new List<(FeedTrait, byte[])>();
         void Add(FeedTrait trait, Action<FeedWriter>? write = null)
@@ -194,6 +201,8 @@ static class FeedThings
             Add(FeedTrait.Ghost);
             Add(FeedTrait.Hidden);
         }
+        if (FeedMovers.Slide(obj, world) is { } slide) Add(FeedTrait.Slide, writer => FeedMovers.Write(writer, slide));
+        if (FeedMovers.Spin(obj, world) is Vector3 spin) Add(FeedTrait.Spin, writer => writer.Size(new Vector3(-spin.X, -spin.Y, spin.Z)));
         if (Spawns.TryGetValue(obj.Type, out byte team)) Add(FeedTrait.Spawn, writer => writer.Write(team));
         if (Vehicles.TryGetValue(obj.Type, out string? vehicle))
             Add(FeedTrait.Vehicle, writer =>
@@ -283,7 +292,7 @@ static class FeedThings
         return traits;
     }
 
-    static string? PickupOf(WorldObject obj) =>
+    public static string? PickupOf(WorldObject obj) =>
         Collected.TryGetValue(obj.Type, out string? collected) ? collected
         : obj.Type != WorldObjectType.PickupItemSpawner ? null
         : Value(obj.Data, "itemType") is int item && Items.TryGetValue(item, out string? key) ? key : AnyPickup;

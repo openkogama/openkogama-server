@@ -176,7 +176,7 @@ public static partial class AntiCheat
             ? Convert.ToByte(material)
             : null;
 
-    static float Tough(byte material) => Toughness.Value.GetValueOrDefault(material);
+    internal static float Tough(byte material) => Toughness.Value.GetValueOrDefault(material);
 
     static bool RuntimeEvent(Session session, Player? player, byte[]? data)
     {

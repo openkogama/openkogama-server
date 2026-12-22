@@ -8,12 +8,15 @@ namespace OpenKogama.Feed;
 
 sealed partial class FeedView(Session session, Player me, FeedSelf self, Action<byte[]> send)
 {
+    GameStateType _round = session.Round.State;
+
     public void Open(Snapshot world, HashSet<int> unpowered)
     {
         _unpowered = unpowered;
         Welcome();
         send(FeedMaterials.Message);
         Add(world);
+        Broke(world.RuntimeEvents);
         Meet();
         Vitals();
     }
@@ -50,6 +53,86 @@ sealed partial class FeedView(Session session, Player me, FeedSelf self, Action<
                 Changed(actor, other, Number(data, ParameterKey.WorldObjectID), Table(data, ParameterKey.WorldObjectRunTimeData));
                 break;
 
+            case EventCode.UpdateWorldObject:
+                Glide(Number(data, ParameterKey.WorldObjectID), data);
+                break;
+
+            case EventCode.TransferOwnership when data[(byte)ParameterKey.FinalizeTransform] is true:
+                Refresh(Number(data, ParameterKey.WorldObjectID));
+                break;
+
+            case EventCode.GetGameBatch when data[(byte)ParameterKey.Data] is byte[] batch && data[(byte)ParameterKey.QueryType] is (byte)QueryType.AddToGameWorld:
+                Add(WorldSerializer.Read(batch, events: true));
+                break;
+
+            case EventCode.CloneWorldObjectTree when data[(byte)ParameterKey.WorldObjectIDs] is int[] { Length: 2 } cloned:
+                Add(session.World.SubtreeSnapshot(cloned[1]));
+                break;
+
+            case EventCode.UnregisterWorldObject:
+                Gone(Number(data, ParameterKey.WorldObjectID));
+                break;
+
+            case EventCode.UpdateWorldObjectData or EventCode.UpdateWorldObjectDataPartial or EventCode.RemoveWorldObjectDataPartial:
+                Changed(Number(data, ParameterKey.WorldObjectID), data);
+                break;
+
+            case EventCode.UpdatePrototype when data[(byte)ParameterKey.WorldInventoryData] is byte[] changes:
+                Edited(Number(data, ParameterKey.WorldInventoryID), changes);
+                break;
+
+            case EventCode.UpdatePrototypeScale:
+                Scaled(Number(data, ParameterKey.WorldInventoryID));
+                break;
+
+            case EventCode.WoUniquePrototype:
+                Refresh(Number(data, ParameterKey.WorldObjectID));
+                break;
+
+            case EventCode.TransferWorldObjectsToGroup when data[(byte)ParameterKey.WorldObjectIDs] is int[] grouped:
+                foreach (int id in grouped) Refresh(id);
+                break;
+
+            case EventCode.Ungroup:
+                Ungrouped(Number(data, ParameterKey.WorldObjectID));
+                break;
+
+            case EventCode.AddObjectLink or EventCode.RemoveObjectLink:
+                Linked();
+                break;
+
+            case EventCode.SpawnVehicleWithDriver:
+                Seated(data, SpawnedVehicle);
+                break;
+
+            case EventCode.AttachWorldObjectToSeat:
+                Seated(data, SeatedVehicle);
+                break;
+
+            case EventCode.DetachWorldObjectFromVehicle:
+                Unseated(Number(data, ParameterKey.WorldObjectID));
+                break;
+
+            case EventCode.PickupItemStateChange:
+                Picked(Number(data, ParameterKey.WorldObjectID), Number(data, ParameterKey.PickupItemState) == (int)PickupItemState.Listening);
+                break;
+
+            case EventCode.CollectiblePickedUp when Number(data, ParameterKey.ActorNr) == me.Actor:
+                Picked(Number(data, ParameterKey.WorldObjectID), false);
+                break;
+
+            case EventCode.RuntimeEvent when data[(byte)ParameterKey.Data] is byte[] { Length: > 0 } broken:
+                Blown(broken);
+                break;
+
+            case EventCode.ResetTerrain:
+                Mended();
+                break;
+
+            case EventCode.GameStateChange:
+                Round((GameStateType)Number(data, ParameterKey.GameStateType));
+                break;
+
             case EventCode.PostGameMsg:
                 Line(Number(data, ParameterKey.GameMsgType), Table(data, ParameterKey.GameMsgData));
                 break;
@@ -58,6 +141,12 @@ sealed partial class FeedView(Session session, Player me, FeedSelf self, Action<
                 Notified(Number(data, ParameterKey.NotificationType), Table(data, ParameterKey.NotificationData));
                 break;
         }
+    }
+
+    void Round(GameStateType state)
+    {
+        if (state == GameStateType.Round && _round != GameStateType.Round) Restarted();
+        _round = state;
     }
 
     void Welcome()
