@@ -19,6 +19,8 @@ public sealed class FeedServer(PhotonServer server, SessionHost host, WebApi api
     const int MaxPerClient = 8;
     static readonly TimeSpan Silence = TimeSpan.FromSeconds(30);
     static readonly TimeSpan Farewell = TimeSpan.FromSeconds(2);
+    static readonly TimeSpan KeepAliveEvery = TimeSpan.FromSeconds(5);
+    static readonly byte[] KeepAlive = [0xF3, 6, 1, 0, 0];
 
     readonly Dictionary<string, int> _clients = [];
 
@@ -39,6 +41,7 @@ public sealed class FeedServer(PhotonServer server, SessionHost host, WebApi api
         catch (Exception error)
         {
             Console.WriteLine($"feed {from}: {error.Message}");
+            Refuse(outbox, "This server did not understand the client");
         }
         finally
         {
@@ -71,27 +74,24 @@ public sealed class FeedServer(PhotonServer server, SessionHost host, WebApi api
             outbox.Complete();
             leaving.CancelAfter(Farewell);
         }, PhotonTransport.Tcp);
+        using var alive = new Timer(_ => server.Receive(peer, KeepAlive), null, TimeSpan.Zero, KeepAliveEvery);
         try
         {
-            var link = new FeedLink(peer, outbox.Send);
-            if (!link.Join(host, session["token"]!.GetValue<string>(), session["planetID"]!.GetValue<int>(), session["gameMode"]!.GetValue<int>()))
+            var link = new FeedLink(host, peer, outbox.Send);
+            if (!link.Join(session["token"]!.GetValue<string>(), session["planetID"]!.GetValue<int>(), session["gameMode"]!.GetValue<int>()))
             {
                 Refuse(outbox, "This world cannot be opened");
                 return;
             }
             while (await ReceiveAsync(socket, leaving.Token) is { } message && peer.Connected)
-            {
-                server.Receive(peer, KeepAlive);
-                link.Handle(host, message);
-            }
+                link.Handle(message);
         }
         finally
         {
             server.Close(peer);
+            host.Disconnect(peer);
         }
     }
-
-    static readonly byte[] KeepAlive = [0xF3, 6, 1, 0, 0];
 
     static NameValueCollection Asked(NameValueCollection query) => new()
     {

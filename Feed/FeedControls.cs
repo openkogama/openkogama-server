@@ -1,0 +1,203 @@
+using System.Collections.Concurrent;
+using System.Numerics;
+using OpenKogama.Game;
+using OpenKogama.Handlers;
+using OpenKogama.Handlers.Legacy;
+using OpenKogama.Kogama;
+using OpenKogama.Photon;
+using OpenKogama.Physics;
+using OpenKogama.World;
+
+namespace OpenKogama.Feed;
+
+sealed class FeedControls(Action<OperationCode, (ParameterKey Key, object Value)[]> ask, Session session, Player me, FeedSelf self, Action<Action<FeedView>> show)
+{
+    const int TeamMessage = 8;
+    const int NearbyMessage = 9;
+    const int AvatarKilled = 0;
+    const int KillNotification = 1;
+    const int DeadMode = 2;
+    const float ImpulseToVelocity = 0.02f;
+    const float HeadStep = 0.05f;
+    const long StopAfterMs = 300;
+    const long BlameMs = 4000;
+
+    readonly object _sync = new();
+    readonly ConcurrentQueue<(int Actor, Interaction Hit)> _hits = new();
+    readonly ModifierPackages _packages = new();
+    string _animation = FeedPose.Idle;
+    float _pitch;
+    bool _stopped = true;
+    bool _dead;
+    long _posedAt;
+    long _steppedAt = Environment.TickCount64;
+    (int Actor, KilledBy With, long At)? _attacker;
+
+    public void Handle(FeedAction action, FeedReader message)
+    {
+        lock (_sync)
+            switch (action)
+            {
+                case FeedAction.Pose:
+                    Pose(new FeedPose(message.Point(), message.Point(), message.Single(), message.Single(), (FeedState)message.Byte()));
+                    break;
+
+                case FeedAction.Chat:
+                    Chat(message.Byte(), message.Text());
+                    break;
+
+                case FeedAction.Hurt:
+                    Hurt(message.Single(), message.Byte(), message.Int());
+                    break;
+
+                case FeedAction.Respawn:
+                    Respawn();
+                    break;
+            }
+    }
+
+    public void Hit(int actor, Interaction hit) => _hits.Enqueue((actor, hit));
+
+    public void Tick()
+    {
+        lock (_sync)
+        {
+            long now = Environment.TickCount64;
+            float seconds = (now - _steppedAt) / 1000f;
+            _steppedAt = now;
+            if (!_stopped && now - _posedAt > StopAfterMs && self.Pose is { } last)
+            {
+                Move(last, TransformPackage.Stop);
+                _stopped = true;
+            }
+            while (_hits.TryDequeue(out (int Actor, Interaction Hit) hit)) Struck(hit.Actor, hit.Hit, now);
+            _packages.Update(seconds);
+            foreach ((int actor, float perSecond) in _packages.ApplyById(ModifierEffect.FlamerDamagePrSec, 0f))
+                Damage(actor, perSecond * seconds, KilledBy.FlameThrower, now);
+            foreach ((int actor, float perSecond) in _packages.ApplyById(ModifierEffect.RayHealEnemyDamagePrSec, 0f))
+                Damage(actor, perSecond * seconds, KilledBy.RayHealGun, now);
+        }
+    }
+
+    void Pose(FeedPose pose)
+    {
+        if (self.Take(pose) is not TransformPackage package) return;
+        _posedAt = Environment.TickCount64;
+        if (package != TransformPackage.Stop || !_stopped) Move(pose, package);
+        _stopped = package == TransformPackage.Stop;
+        if (_dead) return;
+
+        var changes = new Dictionary<object, object?>();
+        if (pose.Animation != _animation) changes["animation"] = Animated(_animation = pose.Animation);
+        if (MathF.Abs(pose.Pitch - _pitch) > HeadStep)
+        {
+            _pitch = pose.Pitch;
+            changes["headRotationPitch"] = pose.HeadPitch;
+        }
+        if (changes.Count > 0) Change(changes);
+    }
+
+    void Move(FeedPose pose, TransformPackage package)
+    {
+        float[] turn = pose.Rotation;
+        ask(OperationCode.UpdateWorldObject,
+        [
+            (ParameterKey.WorldObjectID, me.ActiveSpawnRole),
+            (ParameterKey.Timestamp, me.Peer.ServerTime),
+            (ParameterKey.PosX, pose.Feet.X),
+            (ParameterKey.PosY, pose.Feet.Y),
+            (ParameterKey.PosZ, pose.Feet.Z),
+            (ParameterKey.RotX, turn[0]),
+            (ParameterKey.RotY, turn[1]),
+            (ParameterKey.RotZ, turn[2]),
+            (ParameterKey.RotW, turn[3]),
+            (ParameterKey.ByteRotation, QuaternionCompression.ToBytes(turn[0], turn[1], turn[2], turn[3])),
+            (ParameterKey.TransformPackageType, (byte)package),
+        ]);
+    }
+
+    Dictionary<object, object?> Animated(string state) => new() { ["state"] = state, ["timeStamp"] = me.Peer.ServerTime };
+
+    void Change(Dictionary<object, object?> runtime) =>
+        ask(OperationCode.UpdateWorldObjectRunTimeData, [(ParameterKey.WorldObjectID, me.ActiveSpawnRole), (ParameterKey.WorldObjectRunTimeData, runtime)]);
+
+    void Chat(byte kind, string text) =>
+        ask(OperationCode.PostChatMsg,
+        [
+            (ParameterKey.GameMsgType, kind switch { 0 => NearbyMessage, 2 => TeamMessage, _ => SendChatMsg.ChatMessage }),
+            (ParameterKey.GameMsgData, new Dictionary<object, object?> { [SendChatMsg.Sender] = me.Actor, [SendChatMsg.Text] = text }),
+        ]);
+
+    void Hurt(float health, byte why, int by)
+    {
+        if (_dead) return;
+        long now = Environment.TickCount64;
+        self.Health = Math.Clamp(health, 0f, self.FullHealth);
+        if (self.Health > 0f) Change(new() { ["health"] = self.Health });
+        else if (by == 0 && _attacker is var (actor, with, at) && now - at <= BlameMs) Die(actor, with);
+        else Die(by == 0 ? me.Actor : by, why == 0 ? KilledBy.Impact : self.Pose is { } pose && pose.Feet.Y < session.Floor ? KilledBy.FallOffWorld : KilledBy.Environmental);
+    }
+
+    void Struck(int actor, Interaction hit, long now)
+    {
+        if (_dead) return;
+        if (hit.Impulse != Vector3.Zero) show(view => view.Shove(hit.Impulse * ImpulseToVelocity));
+        switch (hit.Type)
+        {
+            case InteractionType.FlamethrowerHit:
+                _packages.Add(ModifierPackageType.FlamerBurn, actor);
+                break;
+
+            case InteractionType.HealRayHit:
+                _packages.Add(ModifierPackageType.RayHealEnemy, actor);
+                break;
+
+            default:
+                Damage(actor, hit.Damage, hit.KilledBy, now);
+                break;
+        }
+    }
+
+    void Damage(int actor, float amount, KilledBy with, long now)
+    {
+        if (_dead || !(amount > 0f) || _packages.Has(ModifierEffect.Invulnerable)) return;
+        self.Health = MathF.Max(0f, self.Health - amount);
+        _attacker = (actor, with, now);
+        if (self.Health > 0f) Change(new() { ["health"] = self.Health });
+        else Die(actor, with);
+        show(view => view.Vitals());
+    }
+
+    void Die(int killer, KilledBy with)
+    {
+        _dead = true;
+        _animation = FeedPose.Dead;
+        Change(new() { ["health"] = 0f, ["avatarModeTypes"] = DeadMode, ["animation"] = Animated(FeedPose.Dead) });
+        byte reason = KillReasons.ToClient(with, me.Build);
+        ask(OperationCode.PostGameMsg,
+        [
+            (ParameterKey.GameMsgType, AvatarKilled),
+            (ParameterKey.GameMsgData, new Dictionary<object, object?> { [(byte)0] = me.Actor, [(byte)1] = killer, [(byte)2] = reason }),
+        ]);
+        ask(OperationCode.Notification,
+        [
+            (ParameterKey.NotificationType, KillNotification),
+            (ParameterKey.NotificationData, new Dictionary<object, object?> { [(byte)7] = me.Actor, [(byte)6] = killer, [(byte)8] = reason }),
+        ]);
+    }
+
+    void Respawn()
+    {
+        _dead = false;
+        _attacker = null;
+        _packages.Clear();
+        _packages.Add(ModifierPackageType.SpawnProtection);
+        self.Health = self.FullHealth;
+        Change(new() { ["health"] = self.Health, ["avatarModeTypes"] = Avatar.Playing, ["animation"] = Animated(_animation = FeedPose.Idle) });
+        show(view =>
+        {
+            view.Place(FeedPlace.Respawn);
+            view.Vitals();
+        });
+    }
+}

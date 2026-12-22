@@ -116,7 +116,7 @@ public sealed class GetNextGameBatch(Session session) : IOperationHandler
             if (dropped > 0) Console.WriteLine($"peer {peer.Id}: hid {dropped} unsupported or broken objects");
         }
         snapshot = session.Theme.ForPlayer(snapshot, me);
-        if (me.Feed is { } feed) feed.Show(session, me, snapshot);
+        if (me.Feed is { } feed) feed.Open(session, me, snapshot);
         else deliver(me.WorldData(snapshot));
 
         List<Snapshot> avatars = session.AvatarSnapshots(me);

@@ -156,9 +156,7 @@ static class FeedThings
 
     public static Team? TeamOf(WorldObject spawn) => Spawns.TryGetValue(spawn.Type, out byte team) ? (Team)(team - 1) : null;
 
-    public static bool IsSpawn(WorldObject obj) => Spawns.ContainsKey(obj.Type);
-
-    public static bool IsPickup(WorldObject obj) => PickupOf(obj) is not null;
+    public static IEnumerable<WorldObjectType> SpawnTypes => Spawns.Keys;
 
     public static FeedThing Of(WorldObject obj, GameWorld world, bool off, bool hidden, bool ready, int seated)
     {

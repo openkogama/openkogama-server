@@ -368,6 +368,8 @@ public sealed class SessionHost(PhotonServer server, bool mixedClients)
             TickErrors.Guard(world + " npcs", session.TickNpcs);
             TickErrors.Guard(world + " announcements", session.TickAnnouncements);
             TickErrors.Guard(world + " theme", session.Theme.Tick);
+            foreach (Player player in session.Players)
+                if (player.Feed is { } feed) TickErrors.Guard(world + " feed", feed.Tick);
         }
         TickErrors.Guard("plugins", Plugins.PluginHost.Tick);
     }
