@@ -25,7 +25,6 @@ sealed partial class FeedView
     const int LongestGapMs = 1000;
     const byte NpcFlag = 1;
     const byte NamelessFlag = 2;
-    const byte HealthlessFlag = 4;
     const float EyeHeight = 1.5f;
     const string Shrunken = "_Shrunken";
     const string Enlarged = "_Enlarged";
@@ -76,7 +75,7 @@ sealed partial class FeedView
     void Joined(int actor, Other other)
     {
         other.Overhead = OverheadOf(actor);
-        byte flags = (byte)((other.Npc ? NpcFlag : 0) | (other.Overhead.HasFlag(Api.Overhead.Name) ? 0 : NamelessFlag) | (other.Overhead.HasFlag(Api.Overhead.Health) ? 0 : HealthlessFlag));
+        byte flags = (byte)((other.Npc ? NpcFlag : 0) | (other.Overhead.HasFlag(Api.Overhead.Name) ? 0 : NamelessFlag));
         using var writer = new FeedWriter(FeedMessage.Joined);
         writer.Write(actor);
         writer.Text(other.Name);

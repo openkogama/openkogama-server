@@ -54,7 +54,9 @@ public sealed class FeedServer(PhotonServer server, SessionHost host, WebApi api
 
     async Task PlayAsync(WebSocket socket, FeedOutbox outbox, ApiRequest call, IPEndPoint from, CancellationTokenSource leaving)
     {
-        if (await ReceiveAsync(socket, leaving.Token) is not { } hello) return;
+        using var silent = CancellationTokenSource.CreateLinkedTokenSource(leaving.Token);
+        silent.CancelAfter(Silence);
+        if (await ReceiveAsync(socket, silent.Token) is not { } hello) return;
         if (hello.Byte() != (byte)FeedAction.Hello || hello.Count() != Protocol)
         {
             Refuse(outbox, $"This server speaks version {Protocol} of the feed");
@@ -69,8 +71,9 @@ public sealed class FeedServer(PhotonServer server, SessionHost host, WebApi api
             return;
         }
 
-        for (Task<FeedReader?> next = ReceiveAsync(socket, leaving.Token); ;)
+        for (Task<FeedReader?> next = ReceiveAsync(socket, silent.Token); ;)
         {
+            silent.CancelAfter(Timeout.InfiniteTimeSpan);
             PhotonPeer peer = server.Accept(from, _ => { }, () =>
             {
                 Refuse(outbox, "The server closed the connection");
@@ -87,11 +90,13 @@ public sealed class FeedServer(PhotonServer server, SessionHost host, WebApi api
                     Refuse(outbox, "This world cannot be opened");
                     return;
                 }
+                silent.CancelAfter(Silence);
                 while (await Task.WhenAny(next, link.Moving) == next)
                 {
                     if (await next is not { } message || !peer.Connected) return;
+                    silent.CancelAfter(Silence);
                     link.Handle(message);
-                    next = ReceiveAsync(socket, leaving.Token);
+                    next = ReceiveAsync(socket, silent.Token);
                 }
             }
             finally
@@ -118,15 +123,13 @@ public sealed class FeedServer(PhotonServer server, SessionHost host, WebApi api
         ["language"] = query["lang"],
     };
 
-    static async Task<FeedReader?> ReceiveAsync(WebSocket socket, CancellationToken leaving)
+    static async Task<FeedReader?> ReceiveAsync(WebSocket socket, CancellationToken silent)
     {
-        using var silence = CancellationTokenSource.CreateLinkedTokenSource(leaving);
-        silence.CancelAfter(Silence);
         var message = new MemoryStream();
         byte[] buffer = new byte[4096];
         while (true)
         {
-            WebSocketReceiveResult result = await socket.ReceiveAsync(buffer, silence.Token);
+            WebSocketReceiveResult result = await socket.ReceiveAsync(buffer, silent);
             if (result.MessageType == WebSocketMessageType.Close || message.Length + result.Count > MaxMessage) return null;
             message.Write(buffer, 0, result.Count);
             if (result.EndOfMessage) return new FeedReader(message.ToArray());
