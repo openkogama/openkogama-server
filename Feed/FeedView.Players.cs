@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text.RegularExpressions;
+using OpenKogama.Content;
 using OpenKogama.Game;
 using OpenKogama.Handlers;
 using OpenKogama.Handlers.Legacy;
@@ -23,6 +24,9 @@ sealed partial class FeedView
     const int NearbyMessage = 9;
     const int LongestGapMs = 1000;
     const byte NpcFlag = 1;
+    const byte NamelessFlag = 2;
+    const byte HealthlessFlag = 4;
+    const float EyeHeight = 1.5f;
     const string Shrunken = "_Shrunken";
     const string Enlarged = "_Enlarged";
 
@@ -40,6 +44,8 @@ sealed partial class FeedView
         public float Yaw { get; set; }
         public float Pitch { get; set; }
         public string Animation { get; set; } = FeedPose.Idle;
+        public Api.Overhead Overhead { get; set; } = Api.Overhead.All;
+        public Vector3 Aim { get; set; } = Vector3.UnitZ;
         public bool Dead { get; set; }
         public bool Seated { get; set; }
         public int Stamp { get; set; }
@@ -69,11 +75,13 @@ sealed partial class FeedView
 
     void Joined(int actor, Other other)
     {
+        other.Overhead = OverheadOf(actor);
+        byte flags = (byte)((other.Npc ? NpcFlag : 0) | (other.Overhead.HasFlag(Api.Overhead.Name) ? 0 : NamelessFlag) | (other.Overhead.HasFlag(Api.Overhead.Health) ? 0 : HealthlessFlag));
         using var writer = new FeedWriter(FeedMessage.Joined);
         writer.Write(actor);
         writer.Text(other.Name);
         writer.Write(session.Teams.Active.Count > 1 && Enum.IsDefined((Team)other.Team) ? (byte)(other.Team + 1) : (byte)0);
-        writer.Write(other.Npc ? NpcFlag : (byte)0);
+        writer.Write(flags);
         send(writer.ToArray());
     }
 
@@ -175,6 +183,7 @@ sealed partial class FeedView
     {
         if (actor == me.Actor) return;
         if (Read(other, runtime)) Pose(actor, other, 0);
+        if (runtime.GetValueOrDefault("isFiring") is true) Effect(Shot, other.Feet + Vector3.UnitY * EyeHeight * other.Size, other.Aim, 1f);
         if (runtime.ContainsKey("modifiers") && session.World.Find(avatarId) is { } avatar && SizeOf(actor, avatar) != other.Size) Dress(actor, other, avatarId);
     }
 
@@ -273,6 +282,25 @@ sealed partial class FeedView
         int actor = Number(data, ParameterKey.ActorNr);
         return Interaction.Parse(data[(byte)ParameterKey.WorldObjectRPCData], me.Build).Select(hit => (actor, hit));
     }
+
+    public void Script(ScriptMessages.Message message)
+    {
+        if (message.Name == Overheads.Channel)
+        {
+            foreach ((int actor, Other other) in _others)
+                if (OverheadOf(actor) != other.Overhead) Joined(actor, other);
+            return;
+        }
+        byte[] data = System.Text.Encoding.UTF8.GetBytes(message.Data);
+        using var writer = new FeedWriter(FeedMessage.Script);
+        writer.Text(message.Name);
+        writer.Write(data.Length);
+        writer.Write(data);
+        send(writer.ToArray());
+    }
+
+    Api.Overhead OverheadOf(int actor) =>
+        session.Players.FirstOrDefault(player => player.Actor == actor)?.Overhead ?? session.NpcByActor(actor)?.Overhead ?? Api.Overhead.All;
 
     public void Vitals()
     {

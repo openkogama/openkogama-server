@@ -62,6 +62,7 @@ enum FeedTrait : byte
     Toughness = 13,
     Kind = 14,
     Seat = 15,
+    Sound = 16,
 }
 
 enum FeedZone : byte

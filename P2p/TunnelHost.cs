@@ -254,7 +254,7 @@ public sealed class TunnelHost : INatPunchListener
                 case Op.Open:
                     var pipe = new Pipe(id, _link);
                     if (_pipes.Count < MaxPipes && _pipes.TryAdd(id, pipe))
-                        _ = pipe.RunAsync(Tunnel.DialAsync(http), () => _pipes.TryRemove(id, out _));
+                        _ = pipe.RunAsync(DialAsync(), () => _pipes.TryRemove(id, out _));
                     else
                         _ = pipe.RunAsync(Task.FromException<Socket>(new IOException("too many streams")), () => { });
                     break;
@@ -272,6 +272,13 @@ public sealed class TunnelHost : INatPunchListener
                     flow.Socket.Send(frame[5..]);
                     break;
             }
+        }
+
+        async Task<Socket> DialAsync()
+        {
+            Socket socket = await Tunnel.DialAsync(http);
+            if (address is not null) report(((IPEndPoint)socket.LocalEndPoint!).Port, address);
+            return socket;
         }
 
         Flow? FlowFor(int id)

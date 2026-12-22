@@ -17,6 +17,7 @@ sealed partial class FeedView(Session session, Player me, FeedSelf self, Action<
         send(FeedMaterials.Message);
         Add(world);
         Broke(world.RuntimeEvents);
+        Sky();
         Meet();
         Vitals();
     }
@@ -131,6 +132,10 @@ sealed partial class FeedView(Session session, Player me, FeedSelf self, Action<
 
             case EventCode.GameStateChange:
                 Round((GameStateType)Number(data, ParameterKey.GameStateType));
+                break;
+
+            case EventCode.UpdateLineOfFire when Owner(Number(data, ParameterKey.WorldObjectID)) is (_, Other aiming):
+                aiming.Aim = new Vector3(Convert.ToSingle(data[(byte)ParameterKey.CamDirX]), Convert.ToSingle(data[(byte)ParameterKey.CamDirY]), Convert.ToSingle(data[(byte)ParameterKey.CamDirZ]));
                 break;
 
             case EventCode.PostGameMsg:

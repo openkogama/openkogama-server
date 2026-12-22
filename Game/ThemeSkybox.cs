@@ -9,7 +9,7 @@ namespace OpenKogama.Game;
 
 public sealed class ThemeSkybox(Session session)
 {
-    const float ClassicFog = 0.007f;
+    public const float ClassicFog = 0.007f;
     const long RefreshMs = 5000;
 
     static readonly Snapshot ThemeProbe = new([], [new WorldObject { Type = WorldObjectType.Theme }], [], []);
@@ -112,10 +112,12 @@ public sealed class ThemeSkybox(Session session)
         return skybox;
     }
 
-    static List<(string Key, PackedType Type, object Value)> Data(Dictionary<string, object> settings, float time, ThemeCycleData? cycle)
+    public readonly record struct Look(float[] Top, float[] Bottom, float SunAngle, float Hours, float Exposure, float? Fog);
+
+    public static Look LookOf(Dictionary<string, object> settings, float time, ThemeCycleData? cycle)
     {
         float[] top, bottom;
-        float sunAngle;
+        float sunAngle, hours;
         if (settings.GetValueOrDefault(ThemeKeys.DayNightCycle) is true)
         {
             int palette = Math.Clamp(settings.GetValueOrDefault("colorPresetIndex") as int? ?? 0, 0, Palettes.Count - 1);
@@ -124,22 +126,31 @@ public sealed class ThemeSkybox(Session session)
             float day = ThemeCycleData.Wrap((cycle?.Sunset ?? ThemeCycleData.GameSunset) - sunrise);
             float since = ThemeCycleData.Wrap(time - sunrise);
             sunAngle = since <= day ? ThemeCycleData.OrbitStart + (ThemeCycleData.OrbitEnd - ThemeCycleData.OrbitStart) * since / day : ThemeCycleData.OrbitStart;
+            hours = (since <= day ? 6f + 12f * since / day : 18f + 12f * (since - day) / (100f - day)) % 24f;
         }
         else
         {
             top = settings.GetValueOrDefault("topColor") as float[] ?? [1f, 1f, 1f, 1f];
             bottom = settings.GetValueOrDefault("bottomColor") as float[] ?? [1f, 1f, 1f, 1f];
             sunAngle = (settings.GetValueOrDefault("sunHeight") as float? ?? 0.5f) * 90f;
+            hours = HoursOf(sunAngle);
         }
 
-        float exposure = settings.GetValueOrDefault("exposure") as float? ?? 1f;
-        float[] color = [.. Enumerable.Range(0, 3).Select(i => Math.Clamp((top[i] + bottom[i]) / 2f * exposure, 0f, 1f))];
-        float fog = settings.GetValueOrDefault("useFog") is true ? settings.GetValueOrDefault("fogDensity") as float? ?? ClassicFog : ClassicFog;
+        return new Look(top, bottom, sunAngle, hours, settings.GetValueOrDefault("exposure") as float? ?? 1f,
+            settings.GetValueOrDefault("useFog") is true ? settings.GetValueOrDefault("fogDensity") as float? ?? ClassicFog : null);
+    }
+
+    public static float HoursOf(float sunAngle) => 6f + sunAngle / 15f;
+
+    static List<(string Key, PackedType Type, object Value)> Data(Dictionary<string, object> settings, float time, ThemeCycleData? cycle)
+    {
+        Look look = LookOf(settings, time, cycle);
+        float[] color = [.. Enumerable.Range(0, 3).Select(i => Math.Clamp((look.Top[i] + look.Bottom[i]) / 2f * look.Exposure, 0f, 1f))];
         return
         [
-            ("sunAngle", PackedType.Single, sunAngle),
+            ("sunAngle", PackedType.Single, look.SunAngle),
             ("color", PackedType.SingleArray, color),
-            ("fogDensity", PackedType.Single, fog),
+            ("fogDensity", PackedType.Single, look.Fog ?? ClassicFog),
         ];
     }
 

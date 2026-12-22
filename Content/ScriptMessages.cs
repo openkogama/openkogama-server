@@ -12,6 +12,7 @@ public static partial class ScriptMessages
     const long IdleMs = 5 * 60 * 1000;
     static readonly TimeSpan Wait = TimeSpan.FromSeconds(20);
     static readonly ConcurrentDictionary<string, Mailbox> Mailboxes = new();
+    static readonly ConcurrentDictionary<string, Action<Message>> Listeners = new();
     static readonly ConcurrentQueue<(string Token, Message Message)> Arrived = new();
 
     public sealed record Message(string Name, string Data);
@@ -28,9 +29,18 @@ public static partial class ScriptMessages
     [GeneratedRegex(@"^[A-Za-z0-9_.:-]{1,64}$")]
     private static partial Regex NamePattern();
 
+    public static void Listen(string token, Action<Message> listener) => Listeners[token] = listener;
+
+    public static void Forget(string token) => Listeners.TryRemove(token, out _);
+
     public static bool Send(string? token, string name, string data)
     {
-        if (token is null || !NamePattern().IsMatch(name) || Encoding.UTF8.GetByteCount(data) > DataLimit) return false;
+        if (token is null || !Valid(name, data)) return false;
+        if (Listeners.TryGetValue(token, out Action<Message>? listener))
+        {
+            listener(new Message(name, data));
+            return true;
+        }
         Mailbox mailbox = Mailboxes.GetOrAdd(token, _ => new Mailbox());
         if (mailbox.Pending.Count >= QueueLimit) return false;
         mailbox.Pending.Enqueue(new Message(name, data));
@@ -59,19 +69,24 @@ public static partial class ScriptMessages
     public static bool Receive(string? token, byte[] body)
     {
         if (token is null) return false;
-        Mailbox mailbox = Mailboxes.GetOrAdd(token, _ => new Mailbox());
-        long now = Environment.TickCount64;
-        foreach (Message message in Decode(body))
-        {
-            if (now - mailbox.Window >= 1000)
-            {
-                mailbox.Window = now;
-                mailbox.Count = 0;
-            }
-            if (++mailbox.Count <= RateLimit) Arrived.Enqueue((token, message));
-        }
+        foreach (Message message in Decode(body)) Receive(token, message);
         return true;
     }
+
+    public static void Receive(string token, Message message)
+    {
+        if (!Valid(message.Name, message.Data)) return;
+        Mailbox mailbox = Mailboxes.GetOrAdd(token, _ => new Mailbox());
+        long now = Environment.TickCount64;
+        if (now - mailbox.Window >= 1000)
+        {
+            mailbox.Window = now;
+            mailbox.Count = 0;
+        }
+        if (++mailbox.Count <= RateLimit) Arrived.Enqueue((token, message));
+    }
+
+    static bool Valid(string name, string data) => NamePattern().IsMatch(name) && Encoding.UTF8.GetByteCount(data) <= DataLimit;
 
     public static IEnumerable<(string Token, Message Message)> Take()
     {

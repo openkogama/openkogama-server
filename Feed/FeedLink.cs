@@ -1,4 +1,5 @@
 using System.Numerics;
+using OpenKogama.Content;
 using OpenKogama.Game;
 using OpenKogama.Hosting;
 using OpenKogama.Kogama;
@@ -12,6 +13,7 @@ public sealed class FeedLink : IMessageTranslator
     const string PlaysAs = "2.30.63";
     const byte ClientHint = 255;
     const int WorldQuery = 1;
+    const long SkyEveryMs = 1000;
     static readonly HashSet<EventCode> Taken = [EventCode.SetupUserPlayMode, EventCode.NotificationEvent, EventCode.ForceDetachWorldObjectFromVehicle];
 
     readonly object _sync = new();
@@ -20,6 +22,9 @@ public sealed class FeedLink : IMessageTranslator
     readonly Action<byte[]> _send;
     readonly FeedSelf _self = new();
     readonly List<EventData> _early = [];
+    readonly TaskCompletionSource _moving = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    string _token = "";
+    long _skyAt;
     FeedView? _view;
     FeedControls? _controls;
 
@@ -33,10 +38,13 @@ public sealed class FeedLink : IMessageTranslator
 
     internal FeedPose? Pose => _self.Pose;
 
+    internal Task Moving => _moving.Task;
+
     public static bool Takes(EventCode code) => Taken.Contains(code);
 
     internal bool Join(string token, int world, int mode)
     {
+        _token = token;
         Ask(OperationCode.Join, (ParameterKey.Token, token), (ParameterKey.PlanetID, world), (ParameterKey.GameMode, mode), ((ParameterKey)ClientHint, PlaysAs));
         if (_host.Sessions().FirstOrDefault(session => session.For(_peer) is not null) is not { } session || session.For(_peer) is not { } me || !_peer.Connected) return false;
 
@@ -44,6 +52,7 @@ public sealed class FeedLink : IMessageTranslator
         Ask(OperationCode.CreateGameSnapshot);
         Ask(OperationCode.GetNextGameBatch, (ParameterKey.QueryId, WorldQuery));
         _controls = new FeedControls(Ask, session, me, _self, Show);
+        ScriptMessages.Listen(token, message => Show(view => view.Script(message)));
         Ask(OperationCode.SetActorReady);
         _send([(byte)FeedMessage.Ready]);
         return true;
@@ -52,6 +61,11 @@ public sealed class FeedLink : IMessageTranslator
     internal void Handle(FeedReader message)
     {
         var action = (FeedAction)message.Byte();
+        if (action == FeedAction.Script)
+        {
+            ScriptMessages.Receive(_token, new ScriptMessages.Message(message.Text(), System.Text.Encoding.UTF8.GetString(message.Take(message.Int()))));
+            return;
+        }
         if (action != FeedAction.Ping)
         {
             _controls?.Handle(action, message);
@@ -62,6 +76,8 @@ public sealed class FeedLink : IMessageTranslator
         writer.Write(_peer.ServerTime);
         _send(writer.ToArray());
     }
+
+    internal void Close() => ScriptMessages.Forget(_token);
 
     public static void Tick(Session session)
     {
@@ -76,6 +92,12 @@ public sealed class FeedLink : IMessageTranslator
         List<Vector3> blasts = [];
         Show(view => blasts = view.Power(unpowered));
         foreach (Vector3 blast in blasts) _controls?.Blast(blast);
+        long now = Environment.TickCount64;
+        if (now - _skyAt >= SkyEveryMs)
+        {
+            _skyAt = now;
+            Show(view => view.Sky());
+        }
         _controls?.Tick();
     }
 
@@ -91,7 +113,11 @@ public sealed class FeedLink : IMessageTranslator
         }
     }
 
-    public OperationResponse? Outgoing(OperationResponse response) => null;
+    public OperationResponse? Outgoing(OperationResponse response)
+    {
+        if (response is { OperationCode: (byte)OperationCode.Join, ReturnCode: Reauths.ReauthCode }) _moving.TrySetResult();
+        return null;
+    }
 
     public EventData? Outgoing(EventData data)
     {

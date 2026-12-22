@@ -1,4 +1,5 @@
 using System.Numerics;
+using OpenKogama.Content;
 using OpenKogama.Game;
 using OpenKogama.Kogama;
 using OpenKogama.World;
@@ -34,6 +35,10 @@ static class FeedThings
     const float DefaultTextSize = 0.2f;
     const float LineHeight = 3f;
     const string AnyPickup = "item";
+    const string SoundPrefix = "kgm_amb_";
+    const string SoundFile = "file:";
+
+    static readonly float[] Reaches = [14f, 30f, 65f];
 
     static readonly HashSet<WorldObjectType> Silent =
         [WorldObjectType.GamePassProgressionDataObject, WorldObjectType.GameBoosterDataObject, WorldObjectType.Theme, TeamNames];
@@ -230,6 +235,17 @@ static class FeedThings
                 });
                 break;
 
+            case WorldObjectType.SoundEmitter or WideSound when !off && Value(obj.Data, "mute") is not true && SoundOf(obj) is string sound:
+                Add(FeedTrait.Sound, writer =>
+                {
+                    writer.Text(sound);
+                    writer.Write(obj.Type == WideSound ? 0f : Reaches[Math.Clamp((int)Number(obj.Data, "range", 1f), 0, Reaches.Length - 1)]);
+                    writer.Write(Number(obj.Data, "volume", 1f));
+                    writer.Write(Number(obj.Data, "pitch", 1f));
+                    writer.Write(Value(obj.Data, "loop") is not false);
+                });
+                break;
+
             case WorldObjectType.TextMsg when !off && Value(obj.Data, "text") is string { Length: > 0 } text && Number(obj.Data, "textSize", DefaultTextSize) is > 0f and float size:
                 Add(FeedTrait.Text, writer =>
                 {
@@ -290,6 +306,14 @@ static class FeedThings
                 break;
         }
         return traits;
+    }
+
+    static string? SoundOf(WorldObject obj)
+    {
+        if (Value(obj.Data, "url") is not string { Length: > 0 } url) return null;
+        if (CustomContent.Sounds.All.FirstOrDefault(sound => sound.Url == url) is not { } custom)
+            return Path.GetFileNameWithoutExtension(url).ToLowerInvariant().Replace(SoundPrefix, "").Replace('_', '.');
+        return custom.Format != CustomSound.Prebuilt && ClientScripts.AddFile(custom.Data) is string id ? SoundFile + id : null;
     }
 
     public static string? PickupOf(WorldObject obj) =>

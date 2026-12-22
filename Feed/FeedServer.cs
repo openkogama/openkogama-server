@@ -69,27 +69,39 @@ public sealed class FeedServer(PhotonServer server, SessionHost host, WebApi api
             return;
         }
 
-        PhotonPeer peer = server.Accept(from, _ => { }, () =>
+        for (Task<FeedReader?> next = ReceiveAsync(socket, leaving.Token); ;)
         {
-            outbox.Complete();
-            leaving.CancelAfter(Farewell);
-        }, PhotonTransport.Tcp);
-        using var alive = new Timer(_ => server.Receive(peer, KeepAlive), null, TimeSpan.Zero, KeepAliveEvery);
-        try
-        {
-            var link = new FeedLink(host, peer, outbox.Send);
-            if (!link.Join(session["token"]!.GetValue<string>(), session["planetID"]!.GetValue<int>(), session["gameMode"]!.GetValue<int>()))
+            PhotonPeer peer = server.Accept(from, _ => { }, () =>
             {
-                Refuse(outbox, "This world cannot be opened");
-                return;
+                Refuse(outbox, "The server closed the connection");
+                outbox.Complete();
+                leaving.CancelAfter(Farewell);
+            }, PhotonTransport.Tcp);
+            using var alive = new Timer(_ => server.Receive(peer, KeepAlive), null, TimeSpan.Zero, KeepAliveEvery);
+            var link = new FeedLink(host, peer, outbox.Send);
+            string token = session["token"]!.GetValue<string>();
+            try
+            {
+                if (!link.Join(token, session["planetID"]!.GetValue<int>(), Math.Min(session["gameMode"]!.GetValue<int>(), (int)GameMode.Play)))
+                {
+                    Refuse(outbox, "This world cannot be opened");
+                    return;
+                }
+                while (await Task.WhenAny(next, link.Moving) == next)
+                {
+                    if (await next is not { } message || !peer.Connected) return;
+                    link.Handle(message);
+                    next = ReceiveAsync(socket, leaving.Token);
+                }
             }
-            while (await ReceiveAsync(socket, leaving.Token) is { } message && peer.Connected)
-                link.Handle(message);
-        }
-        finally
-        {
-            server.Close(peer);
-            host.Disconnect(peer);
+            finally
+            {
+                link.Close();
+                server.Close(peer);
+                host.Disconnect(peer);
+            }
+            if (JsonNode.Parse(api.Route(call with { Path = "/session/reauth", Query = new() { ["token"] = token } }).Body) is not JsonObject moved) return;
+            session = moved;
         }
     }
 

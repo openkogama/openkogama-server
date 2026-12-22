@@ -14,6 +14,7 @@ sealed partial class FeedView
     const byte SpawnedVehicle = 3;
     const byte SeatedVehicle = 4;
     const string Explosion = "explosion";
+    const string Shot = "shot";
     const float ExplosiveRadius = 10f;
     const byte ExplosiveBlast = 3;
 
