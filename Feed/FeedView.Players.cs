@@ -103,18 +103,40 @@ sealed partial class FeedView
             other.Yaw = FeedPose.YawOf(new Quaternion(avatar.Rotation[0], avatar.Rotation[1], avatar.Rotation[2], avatar.Rotation[3]));
             Read(other, avatar.Runtime.ToDictionary(pair => (object)pair.Key, pair => (object?)PackedData.ToPhoton(pair.Value)));
         }
+        Body(actor, other, avatarId);
+        if (actor != me.Actor) Pose(actor, other, 0);
+        Hold(actor, other, avatar.Runtime.ToDictionary(pair => (object)pair.Key, pair => (object?)PackedData.ToPhoton(pair.Value)));
+    }
+
+    public void Redress(int actor)
+    {
+        if (_others.TryGetValue(actor, out Other? other) && AvatarOf(actor) is int avatar) Body(actor, other, avatar);
+    }
+
+    void Body(int actor, Other other, int avatarId)
+    {
+        using var writer = new FeedWriter(FeedMessage.Body);
+        writer.Write(actor);
+        writer.Write(other.Size);
+        Player? dressed = session.Players.FirstOrDefault(player => player.Actor == actor);
+        if (dressed?.GuiseOf(avatarId) is { } guise)
+        {
+            if (actor == me.Actor) writer.Write((byte)0);
+            else guise.Write(writer);
+            foreach ((int id, byte[] model) in actor == me.Actor ? [] : guise.Models)
+                if (_models.Add(id)) send(model);
+            send(writer.ToArray());
+            return;
+        }
 
         List<(int Bone, WorldObject Part)> parts = [.. session.World.Subtree(avatarId)
             .Where(FeedThings.IsModel)
             .Select(part => (Bone: session.World.Find(part.ParentId) is { } body ? FeedBodies.PartOf(body, part.Id) : null, Part: part))
             .Where(part => part.Bone is not null)
             .Select(part => (part.Bone!.Value, part.Part))];
-        if (parts.TrueForAll(part => session.World.FindPrototype(part.Part.PrototypeId ?? 0) is { } worn && Avatar.IsPlain(worn.Cubes))) parts.Clear();
+        if (dressed is not { Skinned: true } && parts.TrueForAll(part => session.World.FindPrototype(part.Part.PrototypeId ?? 0) is { } worn && Avatar.IsPlain(worn.Cubes))) parts.Clear();
         foreach ((_, WorldObject part) in parts) Model(part.PrototypeId ?? 0);
 
-        using var writer = new FeedWriter(FeedMessage.Body);
-        writer.Write(actor);
-        writer.Write(other.Size);
         writer.Write((byte)parts.Count);
         foreach ((int bone, WorldObject part) in parts)
         {
@@ -127,8 +149,6 @@ sealed partial class FeedView
             writer.Size(scale);
         }
         send(writer.ToArray());
-        if (actor != me.Actor) Pose(actor, other, 0);
-        Hold(actor, other, avatar.Runtime.ToDictionary(pair => (object)pair.Key, pair => (object?)PackedData.ToPhoton(pair.Value)));
     }
 
     float SizeOf(int actor, WorldObject avatar)

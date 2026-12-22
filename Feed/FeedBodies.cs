@@ -35,6 +35,10 @@ static class FeedBodies
         return bone >= 0 ? bone : null;
     }
 
+    public static bool Has(int bone) => bone >= 0 && bone < Bones.Length;
+
+    public static (int Bone, Quaternion Turn) Lying(string part) => Array.FindIndex(Bones, bone => bone.Part == part) is var bone ? (bone, Bones[bone].Attached) : default;
+
     public static (Vector3 Position, Quaternion Turn, Vector3 Scale) Attached(int bone, Vector3 scale) =>
         (Vector3.Transform(Bones[bone].Offset * scale, Bones[bone].Attached), Bones[bone].Attached, scale);
 

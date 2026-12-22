@@ -90,6 +90,10 @@ static class FeedMaterials
 
     static readonly Lazy<byte[]> Table = new(Write);
 
+    public static byte Black { get; } = (byte)Array.FindIndex(Looks, look => look.Key == "black");
+
+    public static bool Has(byte[] materials) => Array.TrueForAll(materials, material => material < Looks.Length);
+
     public static byte[] Message => Table.Value;
 
     public static List<(string Name, object Value)> Choices { get; } = [.. Looks.Select((look, id) => (look.Key, (object)(byte)id))];

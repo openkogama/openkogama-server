@@ -83,6 +83,8 @@ public sealed class FeedLink : IMessageTranslator
 
     internal void Close() => ScriptMessages.Forget(_token);
 
+    public void Redress(int actor) => Show(view => view.Redress(actor));
+
     public static void Tick(Session session)
     {
         List<FeedLink> links = [.. session.Players.Select(player => player.Feed).OfType<FeedLink>()];

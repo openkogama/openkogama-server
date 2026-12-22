@@ -103,6 +103,9 @@ public sealed class Player(PhotonPeer peer, int actor, int avatarId)
     });
 
     public Feed.FeedLink? Feed => peer.Translator as Feed.FeedLink;
+    public Feed.FeedGuise? Guise { get; set; }
+    public bool Skinned { get; set; }
+    public Feed.FeedGuise? GuiseOf(int avatar) => !Skinned && (avatar == AvatarId || avatar == BuildAvatarId) ? Guise : null;
     public bool Takes(Kogama.EventCode code) => Feed is null ? peer.Translator is Kogama.Protocols.OperationRemap remap && remap.Knows(code) : OpenKogama.Feed.FeedLink.Takes(code);
 
     public bool LinkState => NativeSince(LinkStateVersion) && !NativeSince(StatelessLinksVersion);

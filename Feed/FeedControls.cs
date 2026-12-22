@@ -21,6 +21,7 @@ sealed partial class FeedControls(Func<OperationCode, (ParameterKey Key, object 
     const float HeadStep = 0.05f;
     const long StopAfterMs = 300;
     const long BlameMs = 4000;
+    const long DressEveryMs = 2000;
     const float BlastRadius = 10f;
     const float BlastDamage = 150f;
     const float BlastImpulse = 3500f;
@@ -38,6 +39,8 @@ sealed partial class FeedControls(Func<OperationCode, (ParameterKey Key, object 
     long _posedAt;
     long _steppedAt = Environment.TickCount64;
     (int Actor, KilledBy With, long At)? _attacker;
+    (bool New, FeedGuise? Guise) _wears;
+    long _dressedAt = -DressEveryMs;
 
     public void Handle(FeedAction action, FeedReader message)
     {
@@ -132,6 +135,11 @@ sealed partial class FeedControls(Func<OperationCode, (ParameterKey Key, object 
                 case FeedAction.Restore:
                     Restore(message.Int(), message.Int());
                     break;
+
+                case FeedAction.Wear when FeedGuise.Read(message, out FeedGuise? guise):
+                    _wears = (true, guise);
+                    Dress();
+                    break;
             }
     }
 
@@ -173,6 +181,7 @@ sealed partial class FeedControls(Func<OperationCode, (ParameterKey Key, object 
                 _stopped = true;
             }
             while (_hits.TryDequeue(out (int Actor, Interaction Hit) hit)) Struck(hit.Actor, hit.Hit, now);
+            Dress();
             Cease(now);
             Clear(now);
             _packages.Update(seconds);
@@ -189,6 +198,14 @@ sealed partial class FeedControls(Func<OperationCode, (ParameterKey Key, object 
                 show(view => view.Vitals());
             }
         }
+    }
+
+    void Dress()
+    {
+        long now = Environment.TickCount64;
+        if (!_wears.New || now - _dressedAt < DressEveryMs) return;
+        (_wears.New, _dressedAt) = (false, now);
+        AvatarSkins.Wear(session, me, _wears.Guise);
     }
 
     void Pose(FeedPose pose)

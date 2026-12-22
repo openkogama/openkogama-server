@@ -22,7 +22,8 @@ public static class Avatar
 
     public static bool IsPlain(CubeModel part) => Plain.Value.Contains(Print(part));
 
-    static string Print(CubeModel cubes) => Convert.ToBase64String(cubes.ToBytes());
+    static string Print(CubeModel model) =>
+        string.Concat(model.Cubes().OrderBy(cube => (cube.X, cube.Y, cube.Z)).Select(cube => $"{cube.X},{cube.Y},{cube.Z}:{cube.Cube[0] & 3}{Convert.ToHexString(cube.Cube.AsSpan(1))};"));
 
     public static int[] AddPrototypes(GameWorld world) =>
     [

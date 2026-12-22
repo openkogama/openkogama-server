@@ -21,7 +21,7 @@ sealed class PluginPlayer(Player player, Session session) : IPlayer
     public IWorld World => PluginHost.WorldOf(session);
     public int Xp => Stores.Profiles.Xp(player.ProfileId);
     public int Gold => Stores.Profiles.Gold(player.ProfileId);
-    public AvatarSkin Skin => AvatarFiles.Export(Stores.Profiles.ActiveAvatar(player.ProfileId)) ?? new AvatarSkin([], []);
+    public AvatarSkin Skin => player.Guise is { } guise ? new AvatarSkin([.. guise.Parts.Select(part => new AvatarSkinPart(part.Bone, part.Scale, part.Cubes))], []) : AvatarFiles.Export(Stores.Profiles.ActiveAvatar(player.ProfileId)) ?? new AvatarSkin([], []);
 
     public Vector3? Position => player.LastPosition is float[] position ? new Vector3(position[0], position[1], position[2]) : null;
 
