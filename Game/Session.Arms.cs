@@ -7,6 +7,7 @@ public sealed partial class Session
 {
     public const int MaxLateMs = 500;
     const float SwingTurn = 0.2f;
+    const float PushLift = 0.2f;
 
     readonly Queue<(long At, List<BodyTarget> Bodies)> _seen = [];
 
@@ -69,6 +70,24 @@ public sealed partial class Session
         return struck;
     }
 
+    public List<BodyTarget> Push(WeaponSpec weapon, float power, Player shooter, Vector3 eye, Vector3 direction, int lateMs)
+    {
+        long now = NpcClock();
+        float reach = Collision(now).Cast(eye, direction, new Vector3(0.01f), weapon.Range)?.Distance ?? weapon.Range;
+        Vector3 push = Vector3.Normalize(direction + Vector3.UnitY * PushLift) * weapon.Impulse * power;
+        var struck = new List<BodyTarget>();
+        foreach (BodyTarget body in Seen(lateMs, Targets(), now))
+        {
+            if (body.Actor == shooter.Actor || SameSide(shooter.Team, body.Team)) continue;
+            Vector3 way = Weapons.Center(body.Feet, body.Scale) - eye;
+            float along = Math.Clamp(Vector3.Dot(way, direction), 0f, reach);
+            if (Weapons.SurfaceDistance(eye + direction * along, body.Feet, body.Scale) > weapon.Spread) continue;
+            struck.Add(body);
+            Deliver(body, shooter.Actor, new Interaction(weapon.Hit, weapon.Damage, push, weapon.KilledBy), now);
+        }
+        return struck;
+    }
+
     public ProjectileHit? Stream(WeaponSpec weapon, Player shooter, Vector3 eye, Vector3 direction, int lateMs)
     {
         long now = NpcClock();
@@ -78,7 +97,7 @@ public sealed partial class Session
         BodyTarget? target = null;
         foreach (BodyTarget body in Seen(lateMs, Targets(), now))
         {
-            if (body.Actor == shooter.Actor || Weapons.RayCapsule(eye, direction, reach, body.Feet, body.Scale + weapon.Spread) is not (< float.MaxValue and float distance) || distance >= reach) continue;
+            if (body.Actor == shooter.Actor || Weapons.RayCapsule(eye, direction, reach, body.Feet, body.Scale, weapon.Spread) is not (< float.MaxValue and float distance) || distance >= reach) continue;
             reach = distance;
             target = body;
         }

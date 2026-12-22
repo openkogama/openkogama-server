@@ -20,12 +20,14 @@ sealed partial class FeedControls
     long _firingUntil;
     bool _firing;
 
-    void Fire(Vector3 from, Vector3 direction, int seen)
+    void Fire(Vector3 from, Vector3 direction, int seen, float charged)
     {
         long now = Environment.TickCount64;
-        if (_dead || Vehicle is not null || self.Arm is not { } arm || self.Pose is not { } pose || direction.LengthSquared() < 1e-6f) return;
+        if (_dead || self.Arm is not { } arm || self.Pose is not { } pose || direction.LengthSquared() < 1e-6f) return;
         if (now < _readyAt - EarlyMs || arm.Runs && self.Rounds <= 0) return;
-        _readyAt = Math.Max(_readyAt, now - EarlyMs) + (long)(arm.Weapon.Interval * 1000f);
+        charged = Math.Clamp(charged, 0f, 1f);
+        if (arm.Charge > 0f && !arm.Early && charged < 1f) return;
+        _readyAt = Math.Max(_readyAt, now - EarlyMs) + (long)((arm.Weapon.Interval + (arm.Early ? 0f : arm.Charge)) * 1000f);
         direction = Vector3.Normalize(direction);
         Vector3 eye = pose.Feet + Vector3.UnitY * EyeHeight;
         if (Vector3.Distance(from, eye) < EyeReach) eye = from;
@@ -46,6 +48,11 @@ sealed partial class FeedControls
                 foreach (BodyTarget body in session.Swing(arm.Weapon, me, eye, direction, late))
                     show(view => view.Effect(Hurts, Weapons.Center(body.Feet, body.Scale), -direction, arm.Weapon.Damage));
                 Break(SwingBreaks, eye + direction * arm.Weapon.Range / 2f);
+                break;
+
+            case FeedWay.Push:
+                foreach (BodyTarget body in session.Push(arm.Weapon, arm.Power(charged), me, eye, direction, late))
+                    show(view => view.Effect(Hurts, Weapons.Center(body.Feet, body.Scale), -direction, 0f));
                 break;
 
             case FeedWay.Stream when session.Stream(arm.Weapon, me, eye, direction, late) is { Body: not null } hit:

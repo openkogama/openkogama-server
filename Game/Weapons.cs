@@ -119,11 +119,12 @@ public static class Weapons
         return expired ? new ProjectileHit(projectile.Position, null, true) : null;
     }
 
-    public static float? RayCapsule(Vector3 origin, Vector3 direction, float length, Vector3 feet, float scale)
+    public static float? RayCapsule(Vector3 origin, Vector3 direction, float length, Vector3 feet, float scale, float wide = 0f)
     {
         float radius = AvatarRadius * scale;
         Vector3 bottom = feet + Vector3.UnitY * radius;
         Vector3 top = feet + Vector3.UnitY * MathF.Max(radius, AvatarHeight * scale - radius);
+        radius += wide;
         (float along, Vector3 near, Vector3 axis) = Closest(origin, origin + direction * length, bottom, top);
         float gap = Vector3.Distance(near, axis);
         if (gap > radius) return null;

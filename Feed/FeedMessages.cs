@@ -53,6 +53,8 @@ enum FeedAction : byte
     Fire = 0x0D,
     Drop = 0x0E,
     Team = 0x0F,
+    Wreck = 0x10,
+    Drift = 0x11,
 }
 
 enum FeedTrait : byte
@@ -73,6 +75,7 @@ enum FeedTrait : byte
     Kind = 14,
     Seat = 15,
     Sound = 16,
+    Barred = 17,
 }
 
 enum FeedZone : byte

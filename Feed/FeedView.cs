@@ -55,6 +55,10 @@ sealed partial class FeedView(Session session, Player me, FeedSelf self, Action<
                 Changed(actor, other, Number(data, ParameterKey.WorldObjectID), Table(data, ParameterKey.WorldObjectRunTimeData));
                 break;
 
+            case EventCode.UpdateWorldObjectRunTimeData when Table(data, ParameterKey.WorldObjectRunTimeData).GetValueOrDefault("isDead") is true:
+                Wrecked(Number(data, ParameterKey.WorldObjectID));
+                break;
+
             case EventCode.UpdateWorldObject:
                 Glide(Number(data, ParameterKey.WorldObjectID), data);
                 break;

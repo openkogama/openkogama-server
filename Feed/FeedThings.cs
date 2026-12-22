@@ -169,11 +169,11 @@ static class FeedThings
 
     public static IEnumerable<WorldObjectType> SpawnTypes => Spawns.Keys;
 
-    public static FeedThing Of(WorldObject obj, GameWorld world, bool off, bool hidden, bool ready, int seated)
+    public static FeedThing Of(WorldObject obj, GameWorld world, bool off, bool hidden, bool ready, int seated, int level)
     {
         int model = IsModel(obj) && obj.PrototypeId is int prototype ? prototype : 0;
         (Vector3 position, Quaternion turn, Vector3 scale) = Placed(obj, world);
-        return new FeedThing(world.Find(obj.ParentId) is null ? 0 : obj.ParentId, model, position, turn, scale, Traits(obj, world, off, hidden, ready, seated));
+        return new FeedThing(world.Find(obj.ParentId) is null ? 0 : obj.ParentId, model, position, turn, scale, Traits(obj, world, off, hidden, ready, seated, level));
     }
 
     static (Vector3 Position, Quaternion Turn, Vector3 Scale) Placed(WorldObject obj, GameWorld world)
@@ -186,7 +186,7 @@ static class FeedThings
         return (ToVector(obj.Position), turn.LengthSquared() > 0f ? Quaternion.Normalize(turn) : Quaternion.Identity, scale);
     }
 
-    static List<(FeedTrait, byte[])> Traits(WorldObject obj, GameWorld world, bool off, bool hidden, bool ready, int seated)
+    static List<(FeedTrait, byte[])> Traits(WorldObject obj, GameWorld world, bool off, bool hidden, bool ready, int seated, int level)
     {
         var traits = new List<(FeedTrait, byte[])>();
         void Add(FeedTrait trait, Action<FeedWriter>? write = null)
@@ -213,7 +213,7 @@ static class FeedThings
             Add(FeedTrait.Vehicle, writer =>
             {
                 writer.Text(vehicle);
-                writer.Point(Vector3.Zero);
+                FeedDrive.Of(obj).Write(writer);
             });
         if (seated > 0) Add(FeedTrait.Seat, writer => writer.Write(seated));
         if (PickupOf(obj) is string pickup)
@@ -221,6 +221,16 @@ static class FeedThings
             {
                 writer.Text(pickup);
                 writer.Write(ready);
+            });
+        int price = (int)MathF.Max(Number(obj.Data, "gameCoinAmount", 0f), Number(obj.Data, "starAmount", 0f));
+        int needed = (int)MathF.Max(Number(obj.Data, "levelAmount", 0f) is float asked && asked > level ? asked : 0f, Number(obj.Data, "RequiredRank", 0f));
+        int side = obj.Data.Find(pair => pair.Key == "team").Value is int owner && Enum.IsDefined((Team)owner) ? owner + 1 : 0;
+        if (price > 0 || needed > 0 || side > 0 && !Spawns.ContainsKey(obj.Type))
+            Add(FeedTrait.Barred, writer =>
+            {
+                writer.Write((byte)side);
+                writer.Write((ushort)Math.Min(price, ushort.MaxValue));
+                writer.Write((ushort)Math.Min(needed, ushort.MaxValue));
             });
         if (Kinds.TryGetValue(obj.Type, out string? kind)) Add(FeedTrait.Kind, writer => writer.Text(kind));
 

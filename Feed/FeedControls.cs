@@ -78,11 +78,19 @@ sealed partial class FeedControls(Action<OperationCode, (ParameterKey Key, objec
                     break;
 
                 case FeedAction.Fire:
-                    Fire(message.Point(), message.Point(), message.Int());
+                    Fire(message.Point(), message.Point(), message.Int(), message.Single());
                     break;
 
                 case FeedAction.Drop:
                     Disarm();
+                    break;
+
+                case FeedAction.Wreck:
+                    Wreck(message.Int());
+                    break;
+
+                case FeedAction.Drift:
+                    Drift(message.Int(), message.Point(), message.Single(), message.Byte() != 0);
                     break;
 
                 case FeedAction.Team:
@@ -114,6 +122,7 @@ sealed partial class FeedControls(Action<OperationCode, (ParameterKey Key, objec
             }
             while (_hits.TryDequeue(out (int Actor, Interaction Hit) hit)) Struck(hit.Actor, hit.Hit, now);
             Cease(now);
+            Clear(now);
             _packages.Update(seconds);
             Empower();
             foreach ((int actor, float perSecond) in _packages.ApplyById(ModifierEffect.FlamerDamagePrSec, 0f))
@@ -147,12 +156,14 @@ sealed partial class FeedControls(Action<OperationCode, (ParameterKey Key, objec
         if (changes.Count > 0) Change(changes);
     }
 
-    void Move(FeedPose pose, TransformPackage package)
+    void Move(FeedPose pose, TransformPackage package) => Move(Vehicle ?? me.ActiveSpawnRole, pose, package);
+
+    void Move(int id, FeedPose pose, TransformPackage package)
     {
         float[] turn = pose.Rotation;
         ask(OperationCode.UpdateWorldObject,
         [
-            (ParameterKey.WorldObjectID, Vehicle ?? me.ActiveSpawnRole),
+            (ParameterKey.WorldObjectID, id),
             (ParameterKey.Timestamp, me.Peer.ServerTime),
             (ParameterKey.PosX, pose.Feet.X),
             (ParameterKey.PosY, pose.Feet.Y),
@@ -235,6 +246,7 @@ sealed partial class FeedControls(Action<OperationCode, (ParameterKey Key, objec
     void Die(int killer, KilledBy with)
     {
         _dead = true;
+        Alight();
         Disarm();
         _animation = FeedPose.Dead;
         Change(new() { ["health"] = 0f, ["avatarModeTypes"] = DeadMode, ["animation"] = Animated(FeedPose.Dead) });

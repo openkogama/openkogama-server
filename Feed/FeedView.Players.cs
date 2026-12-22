@@ -224,6 +224,10 @@ sealed partial class FeedView
         writer.Write(arm?.Weapon.BlastRadius ?? 0f);
         writer.Write(arm is { Runs: true } ? arm.Weapon.MaxAmmo : EndlessRounds);
         writer.Write(material);
+        writer.Write(arm?.Charge ?? 0f);
+        writer.Write(arm?.Early ?? false);
+        writer.Write(arm?.Recoil ?? 0f);
+        writer.Write(arm?.RecoilReach ?? 0f);
         send(writer.ToArray());
     }
 

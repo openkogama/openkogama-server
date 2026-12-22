@@ -94,7 +94,7 @@ sealed partial class FeedView
     FeedThing Thing(WorldObject obj)
     {
         bool hidden = session.Play && _hiders.TryGetValue(obj.Id, out List<int>? hiders) && hiders.All(_unpowered.Contains);
-        return FeedThings.Of(obj, session.World, session.Play && _unpowered.Contains(obj.Id), hidden, !_taken.Contains(obj.Id), _seats.GetValueOrDefault(obj.Id));
+        return FeedThings.Of(obj, session.World, session.Play && _unpowered.Contains(obj.Id), hidden, !_taken.Contains(obj.Id), _seats.GetValueOrDefault(obj.Id), me.Level);
     }
 
     void Refresh(int id)
@@ -263,6 +263,13 @@ sealed partial class FeedView
         if (session.World.Find(avatar)?.Owner is not int actor) return;
         foreach (int left in _seats.Where(entry => entry.Value == actor).Select(entry => entry.Key).ToList()) Free(left);
         Sit(actor, false);
+    }
+
+    void Wrecked(int id)
+    {
+        if (session.World.Find(id) is not { } vehicle || !Vehicles.Types.Contains(vehicle.Type) || !_things.ContainsKey(id)) return;
+        Effect(Explosion, session.World.WorldMatrix(id).Translation, Vector3.Zero, vehicle.Type == WorldObjectType.JetPack ? ExplosiveRadius / 2f : ExplosiveRadius);
+        Gone(id);
     }
 
     void Free(int vehicle)

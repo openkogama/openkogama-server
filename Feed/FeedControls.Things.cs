@@ -90,7 +90,7 @@ sealed partial class FeedControls
         if (_dead || session.World.Find(id) is not { } obj) return;
         if (Vehicle == id)
         {
-            ask(OperationCode.DetachWorldObjectFromVehicle, [(ParameterKey.WorldObjectID, me.PlayAvatar)]);
+            Alight();
             return;
         }
         if (Vehicles.Types.Contains(obj.Type) && session.World.Find(obj.ParentId) is { } holder && Vehicles.Spawners.Contains(holder.Type)) obj = holder;
