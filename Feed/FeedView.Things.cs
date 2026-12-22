@@ -17,6 +17,7 @@ sealed partial class FeedView
     const string Explosion = "explosion";
     const float ExplosiveRadius = 10f;
     const byte ExplosiveBlast = 3;
+    const float UsualFade = 0.9f;
 
     readonly Dictionary<int, FeedThing> _things = [];
     readonly Dictionary<int, int> _stamps = [];
@@ -25,11 +26,12 @@ sealed partial class FeedView
     readonly HashSet<int> _taken = [];
     HashSet<int> _unpowered = [];
     Dictionary<int, List<int>> _hiders = [];
+    Dictionary<int, List<int>> _faders = [];
     FeedRubble? _rubble;
 
     void Add(Snapshot added)
     {
-        _hiders = Hiders();
+        (_hiders, _faders) = (Acting(WorldObjectType.ModelToggle), Acting(WorldObjectType.ModelTransparency));
         var players = new HashSet<int>();
         var shown = new List<WorldObject>();
         foreach (WorldObject obj in added.Objects)
@@ -97,6 +99,12 @@ sealed partial class FeedView
         bool hidden = session.Play && _hiders.TryGetValue(obj.Id, out List<int>? hiders) && hiders.All(_unpowered.Contains);
         Foe? foe = session.Foes.Find(obj.Id) ?? (FeedThings.IsModel(obj) ? session.Foes.Find(obj.ParentId) : null);
         FeedThing thing = FeedThings.Of(obj, session.World, session.Play && _unpowered.Contains(obj.Id), hidden, !_taken.Contains(obj.Id), _seats.GetValueOrDefault(obj.Id), me.Level, foe, !session.Play);
+        if (Faded(obj.Id) is > 0f and var faded)
+        {
+            using var writer = new FeedWriter();
+            writer.Write(faded);
+            thing.Traits.Add((FeedTrait.Faded, writer.ToArray()));
+        }
         if (session.Play && FeedThings.IsModel(obj) && Doors.Of(obj, session.World) is { } door)
         {
             (Vector3 position, Quaternion turn) = session.Doors.Placed(door, thing.Position, thing.Turn);
@@ -104,6 +112,13 @@ sealed partial class FeedView
         }
         return foe?.Id == obj.Id && _foes.TryGetValue(obj.Id, out FoeSeen? seen) && _things.TryGetValue(obj.Id, out FeedThing? known) && seen.MovedAt != 0
             ? thing with { Position = known.Position, Turn = known.Turn } : thing;
+    }
+
+    float Faded(int id)
+    {
+        if (Building || !_faders.TryGetValue(id, out List<int>? faders) || faders.Find(fader => !_unpowered.Contains(fader)) is not (not 0 and var fader)) return 0f;
+        float solid = session.World.Find(fader) is { } obj ? FeedThings.Number(obj.Data, "alpha", UsualFade) : 0f;
+        return solid > 0f ? Math.Clamp(1f - solid, 0f, 1f) : 0f;
     }
 
     public void Swung(List<int> doors)
@@ -240,9 +255,9 @@ sealed partial class FeedView
 
     void Linked()
     {
-        Dictionary<int, List<int>> before = _hiders;
-        _hiders = Hiders();
-        foreach (int id in before.Keys.Union(_hiders.Keys)) Refresh(id);
+        List<int> before = [.. _hiders.Keys, .. _faders.Keys];
+        (_hiders, _faders) = (Acting(WorldObjectType.ModelToggle), Acting(WorldObjectType.ModelTransparency));
+        foreach (int id in before.Union(_hiders.Keys).Union(_faders.Keys)) Refresh(id);
     }
 
     public List<Vector3> Power(HashSet<int> unpowered)
@@ -254,8 +269,8 @@ sealed partial class FeedView
         changed.SymmetricExceptWith(_unpowered);
         _unpowered = unpowered;
         foreach (int id in changed) Refresh(id);
-        foreach ((int id, List<int> hiders) in _hiders)
-            if (hiders.Exists(changed.Contains)) Refresh(id);
+        foreach ((int id, List<int> acting) in _hiders.Concat(_faders))
+            if (acting.Exists(changed.Contains)) Refresh(id);
         foreach (Vector3 blast in blasts)
         {
             Effect(Explosion, blast, Vector3.Zero, ExplosiveRadius);
@@ -376,20 +391,20 @@ sealed partial class FeedView
         send(writer.ToArray());
     }
 
-    Dictionary<int, List<int>> Hiders()
+    Dictionary<int, List<int>> Acting(WorldObjectType type)
     {
-        var hiders = new Dictionary<int, List<int>>();
-        void Hide(int id, int by)
+        var acting = new Dictionary<int, List<int>>();
+        void Act(int on, int by)
         {
-            if (session.World.Find(by)?.Type != WorldObjectType.ModelToggle) return;
-            if (!hiders.TryGetValue(id, out List<int>? all)) hiders[id] = all = [];
+            if (session.World.Find(by)?.Type != type) return;
+            if (!acting.TryGetValue(on, out List<int>? all)) acting[on] = all = [];
             all.Add(by);
         }
         foreach (Link link in session.World.LinksOf(objectLink: true))
         {
-            Hide(link.To, link.From);
-            Hide(link.From, link.To);
+            Act(link.To, link.From);
+            Act(link.From, link.To);
         }
-        return hiders;
+        return acting;
     }
 }
