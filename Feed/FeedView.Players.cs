@@ -109,6 +109,7 @@ sealed partial class FeedView
             .Select(part => (Bone: session.World.Find(part.ParentId) is { } body ? FeedBodies.PartOf(body, part.Id) : null, Part: part))
             .Where(part => part.Bone is not null)
             .Select(part => (part.Bone!.Value, part.Part))];
+        if (parts.TrueForAll(part => session.World.FindPrototype(part.Part.PrototypeId ?? 0) is { } worn && Avatar.IsPlain(worn.Cubes))) parts.Clear();
         foreach ((_, WorldObject part) in parts) Model(part.PrototypeId ?? 0);
 
         using var writer = new FeedWriter(FeedMessage.Body);

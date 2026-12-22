@@ -7,6 +7,7 @@ public static class Avatar
 {
     static readonly JsonSerializerOptions Options = new() { PropertyNameCaseInsensitive = true };
     static List<AvatarPart>? _parts;
+    static readonly Lazy<HashSet<string>> Plain = new(() => [.. Parts.Select(part => Print(CubeModel.FromBytes(part.CubeData)))]);
 
     public static List<AvatarPart> Parts
     {
@@ -18,6 +19,10 @@ public static class Avatar
             return _parts;
         }
     }
+
+    public static bool IsPlain(CubeModel part) => Plain.Value.Contains(Print(part));
+
+    static string Print(CubeModel cubes) => Convert.ToBase64String(cubes.ToBytes());
 
     public static int[] AddPrototypes(GameWorld world) =>
     [
