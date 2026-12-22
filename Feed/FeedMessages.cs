@@ -29,6 +29,11 @@ enum FeedMessage : byte
     Bye = 0x18,
     Held = 0x19,
     Firing = 0x1A,
+    Powers = 0x1B,
+    Score = 0x1C,
+    Round = 0x1D,
+    Died = 0x1E,
+    Wounds = 0x1F,
 }
 
 enum FeedAction : byte

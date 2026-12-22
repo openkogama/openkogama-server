@@ -195,7 +195,7 @@ public sealed partial class Session
             return;
         }
         if (PlayerOf(body.Actor) is not Player player) return;
-        HitPlayer(player, attacker, hit.Type is InteractionType.HealRayHit or InteractionType.FlamethrowerHit ? hit : hit with { Type = InteractionType.ProximityDamageAndImpulse });
+        HitPlayer(player, attacker, hit.Type is InteractionType.HealRayHit or InteractionType.FlamethrowerHit or InteractionType.MouseGunHit or InteractionType.GrowthGunHit or InteractionType.IceGunHit ? hit : hit with { Type = InteractionType.ProximityDamageAndImpulse });
         if (hit.Damage > 0f && NpcByActor(attacker) is Npc shooter)
             Plugins.PluginHost.DamagedByNpc(this, player, shooter, hit.Damage);
     }

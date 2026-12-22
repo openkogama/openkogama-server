@@ -21,6 +21,7 @@ public sealed class Round(Session session)
     public int StartTime { get; private set; }
     public int Duration { get; private set; } = -1;
     public GameStats Stats { get; } = new();
+    public (int Actor, Team Team, int Value)? Winner { get; private set; }
 
     public void Collect(Player player, WorldObject collectible)
     {
@@ -227,6 +228,7 @@ public sealed class Round(Session session)
         List<(Team Team, int Actor, int Value)> ranking = Stats.Ranking(condition, higherIsBetter);
         var winner = ranking.FirstOrDefault(entry => entry.Actor == actor);
         if (winner.Actor == 0 && ranking.Count > 0) winner = ranking[0];
+        Winner = winner.Actor == 0 ? null : (winner.Actor, winner.Team, winner.Value);
 
         var report = new WinnerReport(condition, winner.Actor == 0 ? null : (winner.Actor, winner.Team, winner.Value), session.Teams.Active.Count > 1);
         var evt = new EventData((byte)EventCode.PostWinnerReport);

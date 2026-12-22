@@ -20,6 +20,7 @@ sealed partial class FeedView(Session session, Player me, FeedSelf self, Action<
         Sky();
         Meet();
         Vitals();
+        Tell();
     }
 
     public void Translate(EventData data)
@@ -134,6 +135,14 @@ sealed partial class FeedView(Session session, Player me, FeedSelf self, Action<
                 Round((GameStateType)Number(data, ParameterKey.GameStateType));
                 break;
 
+            case EventCode.UpdateGameStat:
+                Scored(Number(data, ParameterKey.ActorNr), Number(data, ParameterKey.TeamID), data[(byte)ParameterKey.StatCounterType]);
+                break;
+
+            case EventCode.PostGameMsg when Number(data, ParameterKey.GameMsgType) == FeedControls.AvatarKilled:
+                Died(Table(data, ParameterKey.GameMsgData));
+                break;
+
             case EventCode.UpdateLineOfFire when Owner(Number(data, ParameterKey.WorldObjectID)) is (int aimer, Other aiming) && aimer != me.Actor:
                 aiming.Aim = new Vector3(Convert.ToSingle(data[(byte)ParameterKey.CamDirX]), Convert.ToSingle(data[(byte)ParameterKey.CamDirY]), Convert.ToSingle(data[(byte)ParameterKey.CamDirZ]));
                 if (aiming.Firing) Firing(aimer, aiming);
@@ -153,6 +162,7 @@ sealed partial class FeedView(Session session, Player me, FeedSelf self, Action<
     {
         if (state == GameStateType.Round && _round != GameStateType.Round) Restarted();
         _round = state;
+        Told();
     }
 
     void Welcome()

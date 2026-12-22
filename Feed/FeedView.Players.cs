@@ -49,6 +49,8 @@ sealed partial class FeedView
         public int Held { get; set; } = (int)AvatarItemType.Hand;
         public bool Firing { get; set; }
         public bool Dead { get; set; }
+        public float Health { get; set; } = 100f;
+        public float FullHealth { get; set; } = 100f;
         public bool Seated { get; set; }
         public int Stamp { get; set; }
         public long ShownAt { get; set; } = Environment.TickCount64;
@@ -82,7 +84,7 @@ sealed partial class FeedView
         using var writer = new FeedWriter(FeedMessage.Joined);
         writer.Write(actor);
         writer.Text(other.Name);
-        writer.Write(session.Teams.Active.Count > 1 && Enum.IsDefined((Team)other.Team) ? (byte)(other.Team + 1) : (byte)0);
+        writer.Write(SideOf(other.Team));
         writer.Write(flags);
         send(writer.ToArray());
     }
@@ -187,6 +189,7 @@ sealed partial class FeedView
         Hold(actor, other, runtime);
         if (actor == me.Actor) return;
         if (Read(other, runtime)) Pose(actor, other, 0);
+        if (runtime.ContainsKey("health") || runtime.ContainsKey("maxHealth")) Wounds(actor, other, runtime);
         if (runtime.GetValueOrDefault("isFiring") is bool firing && (firing || other.Firing))
         {
             other.Firing = firing;
@@ -347,6 +350,19 @@ sealed partial class FeedView
 
     Api.Overhead OverheadOf(int actor) =>
         session.Players.FirstOrDefault(player => player.Actor == actor)?.Overhead ?? session.NpcByActor(actor)?.Overhead ?? Api.Overhead.All;
+
+    public void Powers(float speed, float jump, float size, bool unarmed, bool afoot, bool safe)
+    {
+        using (var writer = new FeedWriter(FeedMessage.Powers))
+        {
+            writer.Write(speed);
+            writer.Write(jump);
+            writer.Write(size);
+            writer.Write((byte)((unarmed ? 1 : 0) | (afoot ? 2 : 0) | (safe ? 4 : 0)));
+            send(writer.ToArray());
+        }
+        if (_others.TryGetValue(me.Actor, out Other? own) && own.Size != size) Dress(me.Actor, own, own.Avatar);
+    }
 
     public void Vitals()
     {

@@ -73,6 +73,7 @@ sealed partial class FeedControls
     {
         if (_dead || session.World.Find(id) is not { } obj || FeedThings.PickupOf(obj) is not string pickup || Barred(obj) || !session.PickupReady(id)) return;
         if (pickup == Health) Heal();
+        Drink(obj);
         if (!FeedThings.IsCoin(obj)) Trigger(id, true);
         if (FeedThings.TakenOnce(obj)) show(view => view.Picked(id, false));
     }

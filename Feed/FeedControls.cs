@@ -14,7 +14,7 @@ sealed partial class FeedControls(Action<OperationCode, (ParameterKey Key, objec
 {
     const int TeamMessage = 8;
     const int NearbyMessage = 9;
-    const int AvatarKilled = 0;
+    public const int AvatarKilled = 0;
     const int KillNotification = 1;
     const int DeadMode = 2;
     const float ImpulseToVelocity = 0.02f;
@@ -115,6 +115,7 @@ sealed partial class FeedControls(Action<OperationCode, (ParameterKey Key, objec
             while (_hits.TryDequeue(out (int Actor, Interaction Hit) hit)) Struck(hit.Actor, hit.Hit, now);
             Cease(now);
             _packages.Update(seconds);
+            Empower();
             foreach ((int actor, float perSecond) in _packages.ApplyById(ModifierEffect.FlamerDamagePrSec, 0f))
                 Damage(actor, perSecond * seconds, KilledBy.FlameThrower, now);
             foreach ((int actor, float perSecond) in _packages.ApplyById(ModifierEffect.RayHealEnemyDamagePrSec, 0f))
@@ -202,6 +203,18 @@ sealed partial class FeedControls(Action<OperationCode, (ParameterKey Key, objec
                     ? ModifierPackageType.RayHeal : ModifierPackageType.RayHealEnemy, actor);
                 break;
 
+            case InteractionType.MouseGunHit:
+                _packages.Add(ModifierPackageType.Shrunken, actor);
+                break;
+
+            case InteractionType.GrowthGunHit:
+                _packages.Add(ModifierPackageType.Enlarged, actor);
+                break;
+
+            case InteractionType.IceGunHit:
+                _packages.Add(ModifierPackageType.Frozen, actor);
+                break;
+
             default:
                 Damage(actor, hit.Damage, hit.KilledBy, now);
                 break;
@@ -211,6 +224,7 @@ sealed partial class FeedControls(Action<OperationCode, (ParameterKey Key, objec
     void Damage(int actor, float amount, KilledBy with, long now)
     {
         if (_dead || !(amount > 0f) || _packages.Has(ModifierEffect.Invulnerable)) return;
+        amount *= _packages.Apply(ModifierEffect.DamageMultiplier, 1f);
         self.Health = MathF.Max(0f, self.Health - amount);
         if (actor != me.Actor) _attacker = (actor, with, now);
         if (self.Health > 0f) Change(new() { ["health"] = self.Health });
