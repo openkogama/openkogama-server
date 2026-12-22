@@ -48,6 +48,42 @@ public sealed class UnregisterWorldObject(Session session) : IOperationHandler
         Plugins.PluginHost.Removed(session, objectId, session.For(peer));
     }
 
+    public static WorldObject? Undo(Session session, Snapshot removed, Player? by, long removedAt)
+    {
+        Snapshot back = session.World.PutBack(removed);
+        session.Logic.Settle(back.Objects[0].Id);
+        session.World.MarkChanged();
+        session.Logic.Evaluate();
+        session.Teams.Update();
+
+        List<EventData> events = [];
+        if (Environment.TickCount64 - removedAt < PrototypeGoneDelayMs)
+            events.AddRange(back.Prototypes.Select(prototype => new EventData((byte)EventCode.UnregisterPrototype) { Parameters = { [(byte)ParameterKey.WorldInventoryID] = prototype.Id } }));
+        Tell(session, events);
+        GetNextGameBatch.SendAdded(session, by?.Actor ?? 0, new Snapshot(back.Prototypes, back.Objects, [], []));
+        Tell(session, [.. back.Links.Select(link => Added(link, EventCode.AddLink)), .. back.ObjectLinks.Select(link => Added(link, EventCode.AddObjectLink))]);
+
+        WorldObject? placed = session.World.Find(back.Objects[0].Id);
+        if (placed is not null) Plugins.PluginHost.Added(session, placed, by);
+        return placed;
+    }
+
+    static EventData Added(Link link, EventCode code) => new((byte)code)
+    {
+        Parameters =
+        {
+            [(byte)ParameterKey.LinkID] = link.Id,
+            [(byte)ParameterKey.LinkFromID] = link.From,
+            [(byte)ParameterKey.LinkToID] = link.To,
+        },
+    };
+
+    static void Tell(Session session, List<EventData> events)
+    {
+        foreach (Player player in session.Players.Where(player => player.InWorld))
+            foreach (EventData evt in events) player.Peer.Send(evt);
+    }
+
     public static void Broadcast(Session session, int objectId, List<int> removedPrototypes, PhotonPeer? except, List<(int Id, bool ObjectLink)> links)
     {
         foreach ((int linkId, bool objectLink) in links)
@@ -72,7 +108,7 @@ public sealed class UnregisterWorldObject(Session session) : IOperationHandler
         Player[] audience = [.. session.Players.Where(player => player.InWorld)];
         _ = Task.Delay(PrototypeGoneDelayMs).ContinueWith(_ =>
         {
-            foreach (int prototypeId in removedPrototypes)
+            foreach (int prototypeId in removedPrototypes.Where(id => session.World.FindPrototype(id) is null))
             {
                 var prototypeGone = new EventData((byte)EventCode.UnregisterPrototype)
                 {
