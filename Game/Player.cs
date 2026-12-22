@@ -102,8 +102,11 @@ public sealed class Player(PhotonPeer peer, int actor, int avatarId)
         SubscriptionData = new { SubscriptionType = 0 },
     });
 
+    public Feed.FeedLink? Feed => peer.Translator as Feed.FeedLink;
+    public bool Takes(Kogama.EventCode code) => Feed is null ? peer.Translator is Kogama.Protocols.OperationRemap remap && remap.Knows(code) : OpenKogama.Feed.FeedLink.Takes(code);
+
     public bool LinkState => NativeSince(LinkStateVersion) && !NativeSince(StatelessLinksVersion);
-    public bool LogicFrames => peer.Translator is Kogama.Protocols.OperationRemap remap && remap.Knows(Kogama.EventCode.LogicFrame);
+    public bool LogicFrames => Takes(Kogama.EventCode.LogicFrame);
     public bool LogicSteps => LogicFrames && NativeSince(LogicStepsVersion);
     public bool ObjectLinkState => NativeSince(ObjectLinkStateVersion) && !NativeSince(StatelessLinksVersion);
     public bool LinkEvents => NativeSince(StatelessLinksVersion);
@@ -117,12 +120,12 @@ public sealed class Player(PhotonPeer peer, int actor, int avatarId)
     public bool Legacy => peer.Translator is Kogama.Protocols.LegacyTranslator;
     public static Func<int, string?> ActorName { get; set; } = _ => null;
     public bool RichText => peer.Protocol != PhotonProtocol.Protocol15 && peer.Translator is not Kogama.Protocols.LegacyTranslator;
-    public bool Notifications => peer.Translator is Kogama.Protocols.OperationRemap remap && remap.Knows(Kogama.EventCode.NotificationEvent);
+    public bool Notifications => Takes(Kogama.EventCode.NotificationEvent);
     public bool SeesNpcs => peer.Protocol != PhotonProtocol.Protocol15 && peer.Translator is not Kogama.Protocols.LegacyTranslator;
     public bool ShortRoundStates => peer.Translator is Kogama.Protocols.OperationRemap remap && remap.ShortStates;
     public bool ReadyEvents => peer.Translator is Kogama.Protocols.OperationRemap remap && remap.Knows(Kogama.ParameterKey.IsActorReady);
-    public bool ServerExperience => peer.Translator is Kogama.Protocols.OperationRemap remap && remap.Knows(Kogama.EventCode.XPReward);
-    public bool SpawnRoles => peer.Translator is Kogama.Protocols.OperationRemap remap && remap.Knows(Kogama.EventCode.SetupUserPlayMode);
+    public bool ServerExperience => Takes(Kogama.EventCode.XPReward);
+    public bool SpawnRoles => Takes(Kogama.EventCode.SetupUserPlayMode);
     public DateTime? PlayingSince { get; set; }
 
     public StreamingAssetCatalog Streaming => ClientContent.Streaming(peer, Build);
@@ -249,7 +252,7 @@ public sealed class Player(PhotonPeer peer, int actor, int avatarId)
 
     public bool Knows(World.Snapshot snapshot)
     {
-        if (peer.Translator is Kogama.Protocols.LegacyTranslator) return true;
+        if (peer.Translator is Kogama.Protocols.LegacyTranslator or OpenKogama.Feed.FeedLink) return true;
         var table = Kogama.Protocols.ProtocolTable.For(ClientVersion);
         return snapshot.Objects.All(obj => Items.KnownBy(obj, table));
     }

@@ -110,12 +110,14 @@ public sealed class GetNextGameBatch(Session session) : IOperationHandler
         {
             snapshot = session.WithoutNpcs(snapshot);
         }
-        if (native)
+        if (native && me.Feed is null)
         {
             snapshot = LegacyWorld.KnownItems(snapshot, Kogama.Protocols.ProtocolTable.For(me.ClientVersion), out int dropped);
             if (dropped > 0) Console.WriteLine($"peer {peer.Id}: hid {dropped} unsupported or broken objects");
         }
-        deliver(me.WorldData(session.Theme.ForPlayer(snapshot, me)));
+        snapshot = session.Theme.ForPlayer(snapshot, me);
+        if (me.Feed is { } feed) feed.Show(session, me, snapshot);
+        else deliver(me.WorldData(snapshot));
 
         List<Snapshot> avatars = session.AvatarSnapshots(me);
 

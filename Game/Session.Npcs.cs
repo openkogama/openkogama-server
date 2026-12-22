@@ -194,6 +194,15 @@ public sealed partial class Session
         return null;
     }
 
+    public float Floor
+    {
+        get
+        {
+            Collision(NpcClock());
+            return _worldBottom - FallBelowWorld;
+        }
+    }
+
     static bool Finite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
 
     CollisionWorld Collision(long now)

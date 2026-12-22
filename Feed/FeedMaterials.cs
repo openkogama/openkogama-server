@@ -1,0 +1,137 @@
+using OpenKogama.Game;
+using OpenKogama.Physics;
+
+namespace OpenKogama.Feed;
+
+static class FeedMaterials
+{
+    [Flags]
+    enum Look : byte
+    {
+        Solid = 0,
+        Clear = 1,
+        Liquid = 2,
+        Glowing = 4,
+        Breakable = 8,
+    }
+
+    const int Newer = 59;
+    const int Toughness = 4;
+
+    static readonly (string Key, uint Color, Look Look)[] Looks =
+    [
+        ("red.light", 0xB3342A, Look.Solid),
+        ("red", 0x86251E, Look.Solid),
+        ("red.dark", 0x5A0F08, Look.Solid),
+        ("brown.light", 0xD9A86F, Look.Solid),
+        ("purple.light", 0xA289AF, Look.Solid),
+        ("blue.light", 0x3F95E2, Look.Solid),
+        ("blue", 0x295797, Look.Solid),
+        ("blue.dark", 0x002C64, Look.Solid),
+        ("brown", 0xA04F04, Look.Solid),
+        ("purple", 0x735E89, Look.Solid),
+        ("green.light", 0x6D8315, Look.Solid),
+        ("green", 0x4D5B08, Look.Solid),
+        ("green.dark", 0x283802, Look.Solid),
+        ("brown.dark", 0x652A05, Look.Solid),
+        ("purple.dark", 0x42345A, Look.Solid),
+        ("orange.light", 0xDA7C0C, Look.Solid),
+        ("orange", 0xC05E00, Look.Solid),
+        ("orange.dark", 0x9F3D00, Look.Solid),
+        ("sand.light", 0xFDCE65, Look.Solid),
+        ("sand", 0xB69043, Look.Solid),
+        ("gray.light", 0xA8A8A5, Look.Solid),
+        ("gray", 0x838283, Look.Solid),
+        ("gray.dark", 0x585757, Look.Solid),
+        ("black", 0x222222, Look.Solid),
+        ("sand.dark", 0x746442, Look.Solid),
+        ("ice", 0x7CC5ED, Look.Clear),
+        ("lava", 0x332019, Look.Liquid | Look.Glowing),
+        ("bounce", 0x60211A, Look.Solid),
+        ("acid", 0xABDF00, Look.Liquid | Look.Glowing),
+        ("climb", 0x838386, Look.Solid),
+        ("brick", 0x784325, Look.Solid),
+        ("wood", 0x705129, Look.Solid),
+        ("paving", 0x4A565B, Look.Solid),
+        ("concrete", 0x737171, Look.Solid),
+        ("camouflage", 0x877A48, Look.Solid),
+        ("paving.cracked", 0x31544A, Look.Solid),
+        ("earth.cracked", 0x6C551A, Look.Solid),
+        ("blocks.red", 0x631817, Look.Solid),
+        ("blocks.yellow", 0xAA7D15, Look.Solid),
+        ("arrow", 0x6B6C6B, Look.Solid),
+        ("metal", 0x4D4743, Look.Solid),
+        ("metal.rusty", 0x534D49, Look.Solid),
+        ("mushroom", 0xE79898, Look.Solid),
+        ("ice.black", 0x2C3953, Look.Solid),
+        ("pink", 0xFC35A0, Look.Solid),
+        ("grid.red", 0x400A06, Look.Glowing),
+        ("grid.green", 0x212B1D, Look.Glowing),
+        ("circuit", 0x123A54, Look.Solid),
+        ("castle", 0x615757, Look.Solid),
+        ("dots", 0x7AA769, Look.Solid),
+        ("hazard", 0x757576, Look.Solid),
+        ("slime", 0x43731D, Look.Liquid),
+        ("wrapping", 0x830425, Look.Solid),
+        ("wood.dark", 0x311C02, Look.Solid),
+        ("bounce.super", 0x944304, Look.Solid),
+        ("cloud", 0xCDE7EC, Look.Solid),
+        ("crumbly.soft", 0x4F5818, Look.Solid),
+        ("crumbly", 0xAF8A41, Look.Solid),
+        ("crumbly.hard", 0x7F7D7E, Look.Solid),
+        ("ice.cracked", 0xADDCF3, Look.Clear),
+        ("cement.striped", 0x9A9893, Look.Solid),
+        ("machinery", 0x5B5F63, Look.Solid),
+        ("metal.embossed", 0x8A8C8E, Look.Solid),
+        ("scrolling", 0x2F6FB0, Look.Solid),
+        ("kill", 0xC81E1E, Look.Glowing),
+        ("heal", 0x3CC86E, Look.Glowing),
+        ("slow", 0x7A56B4, Look.Glowing),
+        ("speed", 0xE8B020, Look.Glowing),
+        ("crumble", 0x94785C, Look.Solid),
+    ];
+
+    static readonly Lazy<byte[]> Table = new(Write);
+
+    public static byte[] Message => Table.Value;
+
+    static byte[] Write()
+    {
+        List<Material> materials = [.. Materials.For("2015").Where(material => material.Id < Newer), .. Materials.For("2025").Where(material => material.Id >= Newer)];
+        using var writer = new FeedWriter(FeedMessage.Materials);
+        writer.Write((byte)Looks.Length);
+        for (int id = 0; id < Looks.Length; id++)
+        {
+            (string key, uint color, Look look) = Looks[id];
+            MaterialPhysics physics = MaterialPhysics.For((byte)id);
+            float toughness = materials.Find(material => material.Id == id)?.Physical is { Length: > Toughness } physical ? physical[Toughness] : 0f;
+            (byte effect, float amount) = EffectOf(physics.Package);
+            writer.Write((byte)id);
+            writer.Text(key);
+            writer.Color(color);
+            writer.Write((byte)(toughness > 0f ? look | Look.Breakable : look));
+            writer.Write(physics.Friction);
+            writer.Write(physics.Bounciness);
+            writer.Write(physics.Softness);
+            writer.Write(physics.StaticFriction);
+            writer.Write(toughness);
+            writer.Write(effect);
+            writer.Write(amount);
+        }
+        return writer.ToArray();
+    }
+
+    static (byte Effect, float Amount) EffectOf(ModifierPackageType package) => package switch
+    {
+        ModifierPackageType.Fire => (1, 10f),
+        ModifierPackageType.Poison => (2, 25f),
+        ModifierPackageType.Lethal or ModifierPackageType.InstantDeath => (3, 500f),
+        ModifierPackageType.HealingMat => (4, 2f),
+        ModifierPackageType.SlowMat => (5, 0.5f),
+        ModifierPackageType.SpeedMat => (6, 3f),
+        ModifierPackageType.WallJump => (7, 0f),
+        ModifierPackageType.CrumbleMat => (8, 20f),
+        ModifierPackageType.Sticky => (9, 0.03f),
+        _ => (0, 0f),
+    };
+}

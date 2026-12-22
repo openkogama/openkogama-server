@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.WebSockets;
 using OpenKogama.P2p;
 
 namespace OpenKogama.Web;
@@ -15,6 +16,8 @@ public sealed class HttpServer(string prefix, WebApi api)
     readonly SemaphoreSlim _gate = new(1, 1);
     readonly Dictionary<string, int> _clients = [];
     int _requests;
+
+    public Feed.FeedServer? Feed { get; init; }
 
     public void Start() => _listener.Start();
 
@@ -50,7 +53,7 @@ public sealed class HttpServer(string prefix, WebApi api)
         string path = context.Request.Url?.AbsolutePath ?? "/";
         try
         {
-            await ServeAsync(path, context.Request, context.Response);
+            await ServeAsync(path, context);
         }
         catch (Exception error)
         {
@@ -66,8 +69,10 @@ public sealed class HttpServer(string prefix, WebApi api)
         }
     }
 
-    async Task ServeAsync(string path, HttpListenerRequest request, HttpListenerResponse response)
+    async Task ServeAsync(string path, HttpListenerContext context)
     {
+        HttpListenerRequest request = context.Request;
+        HttpListenerResponse response = context.Response;
         response.AddHeader("Access-Control-Allow-Origin", "*");
         if (request.HttpMethod == "OPTIONS")
         {
@@ -108,6 +113,12 @@ public sealed class HttpServer(string prefix, WebApi api)
             ApiRequest call = new(request.HttpMethod, path, request.QueryString, request.ContentType, body.ToArray(),
                 local, via, request.Headers["Content-Encoding"], forwarded ?? (tunneled ? null : remote),
                 request.Headers["Origin"] ?? (request.Headers["Sec-Fetch-Site"] is "cross-site" or "same-site" ? "null" : null));
+            if (Feed is not null && request.IsWebSocketRequest && path.TrimEnd('/') == "/play")
+            {
+                HttpListenerWebSocketContext accepted = await context.AcceptWebSocketAsync(null);
+                _ = Feed.ServeAsync(accepted.WebSocket, call, new IPEndPoint(forwarded ?? remote, request.RemoteEndPoint.Port), client);
+                return;
+            }
             ApiResponse result;
             await _gate.WaitAsync();
             try

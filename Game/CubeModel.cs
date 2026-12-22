@@ -19,6 +19,11 @@ public sealed class CubeModel
         lock (_sync) return [.. _cubes.Keys];
     }
 
+    public List<(short X, short Y, short Z, byte[] Cube)> Cubes()
+    {
+        lock (_sync) return [.. _cubes.Select(cube => (cube.Key.X, cube.Key.Y, cube.Key.Z, cube.Value))];
+    }
+
     public byte[]? Get(int x, int y, int z)
     {
         if (x is < short.MinValue or > short.MaxValue || y is < short.MinValue or > short.MaxValue || z is < short.MinValue or > short.MaxValue) return null;

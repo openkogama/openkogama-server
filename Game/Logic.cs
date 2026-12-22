@@ -223,6 +223,16 @@ public sealed class Logic(Session session)
         }
     }
 
+    public HashSet<int> Unpowered()
+    {
+        lock (_sync)
+        {
+            Graph graph = GraphFor();
+            bool[] inputs = Propagate(graph);
+            return [.. Enumerable.Range(0, graph.Nodes.Length).Where(index => graph.Sources[index].Length > 0 && !inputs[index]).Select(index => graph.Nodes[index].Id)];
+        }
+    }
+
     public bool SetToggled(int id, bool on)
     {
         lock (_sync)
