@@ -52,7 +52,7 @@ public sealed class FeedGuise
             cubes += model.Count;
             if (model.Count == 0) continue;
             if (!FeedBodies.Has(bone) || size is < SmallestCube or > BiggestCube || cubes > MostCubes) return false;
-            if (!model.Cubes().TrueForAll(cube => FeedMaterials.Has(CubeModel.Materials(cube.Cube)) && Place(at, turn, size, cube.X, cube.Y, cube.Z).Length() <= Reach)) return false;
+            if (!model.Cubes().TrueForAll(cube => FeedMaterials.Wears(CubeModel.Materials(cube.Cube)) && Place(at, turn, size, cube.X, cube.Y, cube.Z).Length() <= Reach)) return false;
             parts.Add(new Part(bone, at, turn, new Prototype(Interlocked.Decrement(ref _lastModel), size, 1, model)));
         }
         if (parts.Count > 0) guise = new FeedGuise(parts);
@@ -93,7 +93,7 @@ public sealed class FeedGuise
             foreach ((short x, short y, short z, byte[] cube) in part.Model.Cubes.Cubes())
             {
                 Vector3 cell = (apart + new Vector3(x, y, z) * part.Model.Scale) / grid;
-                for (int side = 0; side < Sides.Length; side++) materials[side] = CubeShape.Material(cube, (Face)side);
+                for (int side = 0; side < Sides.Length; side++) materials[side] = FeedMaterials.Common(CubeShape.Material(cube, (Face)side));
                 CubeModel.AppendAdded(changes, (short)MathF.Round(cell.X), (short)MathF.Round(cell.Y), (short)MathF.Round(cell.Z),
                     part.Model.Scale == grid ? CubeShape.ByteCorners(cube) : CubeShape.IdentityCorners, materials);
             }
@@ -133,7 +133,7 @@ public sealed class FeedGuise
         return painted;
     }
 
-    static byte Most(byte[] cube) => CubeModel.Materials(cube).GroupBy(material => material).MaxBy(group => group.Count())!.Key;
+    static byte Most(byte[] cube) => FeedMaterials.Common(CubeModel.Materials(cube).GroupBy(material => material).MaxBy(group => group.Count())!.Key);
 
     static Vector3 Place(Vector3 at, Quaternion turn, float size, int x, int y, int z) => at + Vector3.Transform(new Vector3(x, y, z) * size, turn);
 }

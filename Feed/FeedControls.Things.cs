@@ -142,6 +142,7 @@ sealed partial class FeedControls
     {
         (int model, byte[] changes) = FeedModels.Read(message);
         var cells = CubeModel.Changes(changes);
+        if (cells.Exists(cell => cell.Cube is { } cube && !FeedMaterials.Has(CubeModel.Materials(cube)))) return;
         if (me.Mode == GameMode.Edit)
         {
             ask(OperationCode.UpdatePrototype, [(ParameterKey.WorldInventoryID, model), (ParameterKey.WorldInventoryData, changes)]);

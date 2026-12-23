@@ -13,6 +13,7 @@ static class FeedMaterials
         Liquid = 2,
         Glowing = 4,
         Breakable = 8,
+        Worn = 16,
     }
 
     static readonly (string Key, uint Color, Look Look)[] Looks =
@@ -88,11 +89,42 @@ static class FeedMaterials
         ("crumble", 0x94785C, Look.Solid),
     ];
 
+    // only bodies are made of these; who does not know them sees the last one instead
+    static readonly (string Key, uint Color, string Instead)[] Skins =
+    [
+        ("skin.pale", 0xCDA896, "sand.light"),
+        ("skin.light", 0xC19482, "brown.light"),
+        ("skin.olive", 0xB88F7A, "brown.light"),
+        ("skin.tan", 0xAD826E, "brown.light"),
+        ("skin.brown", 0x815F51, "brown"),
+        ("skin.deep", 0x684C42, "brown.dark"),
+        ("skin.dark", 0x4E3932, "brown.dark"),
+        ("hair.black", 0x231E1C, "black"),
+        ("hair.dark", 0x3C2D26, "wood.dark"),
+        ("hair.brown", 0x5C4434, "brown.dark"),
+        ("hair.light", 0x7D6048, "wood"),
+        ("hair.blond", 0xB09068, "sand"),
+        ("hair.fair", 0xC8AC82, "sand.light"),
+        ("hair.ginger", 0x8E5030, "orange.dark"),
+        ("hair.gray", 0x8C8882, "gray"),
+        ("hair.white", 0xC6C2BA, "gray.light"),
+    ];
+
     static readonly Lazy<byte[]> Table = new(Write);
+    static readonly byte[] Known =
+    [
+        .. Enumerable.Range(0, Looks.Length).Select(id => (byte)id),
+        .. Skins.Select(skin => (byte)Array.FindIndex(Looks, look => look.Key == skin.Instead)),
+    ];
 
     public static byte Black { get; } = (byte)Array.FindIndex(Looks, look => look.Key == "black");
 
     public static bool Has(byte[] materials) => Array.TrueForAll(materials, material => material < Looks.Length);
+
+    public static bool Wears(byte[] materials) => Array.TrueForAll(materials, material => material < Known.Length);
+
+    // what everybody knows it as
+    public static byte Common(byte material) => material < Known.Length ? Known[material] : material;
 
     public static byte[] Message => Table.Value;
 
@@ -101,10 +133,11 @@ static class FeedMaterials
     static byte[] Write()
     {
         using var writer = new FeedWriter(FeedMessage.Materials);
-        writer.Write((byte)Looks.Length);
-        for (int id = 0; id < Looks.Length; id++)
+        (string Key, uint Color, Look Look)[] all = [.. Looks, .. Skins.Select(skin => (skin.Key, skin.Color, Look.Worn))];
+        writer.Write((byte)all.Length);
+        for (int id = 0; id < all.Length; id++)
         {
-            (string key, uint color, Look look) = Looks[id];
+            (string key, uint color, Look look) = all[id];
             MaterialPhysics physics = MaterialPhysics.For((byte)id);
             float toughness = AntiCheat.Tough((byte)id);
             (byte effect, float amount) = EffectOf(physics.Package);
