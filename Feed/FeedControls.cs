@@ -353,6 +353,7 @@ sealed partial class FeedControls(Func<OperationCode, (ParameterKey Key, object 
         Team side = wanted is int asked && active.Contains((Team)asked) ? (Team)asked : active.MinBy(Members);
         if (side == me.Team) return;
         self.Checkpoint = null;
+        if (me.ClassAvatars.ContainsValue(me.ActiveSpawnRole)) ask(OperationCode.SetActiveSpawnRole, [(ParameterKey.Id, me.AvatarId)]);
         ask(OperationCode.SetTeam, [(ParameterKey.TeamID, (int)side)]);
     }
 

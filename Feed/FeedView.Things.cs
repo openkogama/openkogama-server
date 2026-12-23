@@ -94,9 +94,16 @@ sealed partial class FeedView
         }
     }
 
+    bool OfClass(WorldObject obj)
+    {
+        for (WorldObject? at = obj; at is not null; at = session.World.Find(at.ParentId))
+            if (at.Type == WorldObjectType.AvatarSpawnRoleCreator) return true;
+        return false;
+    }
+
     FeedThing Thing(WorldObject obj)
     {
-        bool hidden = session.Play && _hiders.TryGetValue(obj.Id, out List<int>? hiders) && hiders.All(_unpowered.Contains);
+        bool hidden = session.Play && (_hiders.TryGetValue(obj.Id, out List<int>? hiders) && hiders.All(_unpowered.Contains) || OfClass(obj));
         Foe? foe = session.Foes.Find(obj.Id) ?? (FeedThings.IsModel(obj) ? session.Foes.Find(obj.ParentId) : null);
         FeedThing thing = FeedThings.Of(obj, session.World, session.Play && _unpowered.Contains(obj.Id), hidden, !_taken.Contains(obj.Id), _seats.GetValueOrDefault(obj.Id), me.Level, foe, !session.Play);
         if (obj.Type == WorldObjectType.CountingCube)

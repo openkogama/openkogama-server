@@ -85,7 +85,13 @@ sealed partial class FeedControls
 
     void Use(int id)
     {
-        if (_dead || session.World.Find(id) is not { } obj) return;
+        if (_dead) return;
+        if (id == 0)
+        {
+            Become(0);
+            return;
+        }
+        if (session.World.Find(id) is not { } obj) return;
         if (Vehicle == id)
         {
             Alight();
@@ -108,7 +114,7 @@ sealed partial class FeedControls
                 break;
 
             case WorldObjectType.AvatarSpawnRoleCreator:
-                ask(OperationCode.CreateSpawnRole, [(ParameterKey.WorldObjectID, id)]);
+                Become(id);
                 break;
 
             case WorldObjectType type when Vehicle is null && Vehicles.Spawners.Contains(type):
@@ -119,6 +125,14 @@ sealed partial class FeedControls
                 Board(OperationCode.AttachWorldObjectToSeat, Seated, obj.Id);
                 break;
         }
+    }
+
+    void Become(int creator)
+    {
+        if (Vehicle is not null) Alight();
+        if (creator != 0) ask(OperationCode.CreateSpawnRole, [(ParameterKey.WorldObjectID, creator)]);
+        else if (me.ActiveSpawnRole != me.AvatarId) ask(OperationCode.SetActiveSpawnRole, [(ParameterKey.Id, me.AvatarId)]);
+        show(view => view.Place(FeedPlace.Spawn));
     }
 
     void Board(OperationCode code, byte key, int id) =>

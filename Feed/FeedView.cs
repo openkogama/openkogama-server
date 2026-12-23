@@ -204,9 +204,14 @@ sealed partial class FeedView(Session session, Player me, FeedSelf self, Action<
 
     (Vector3 Feet, float Yaw) Spawn()
     {
-        WorldObject[] spawns = [.. FeedThings.SpawnTypes.SelectMany(session.World.FindAll)];
-        WorldObject[] own = [.. spawns.Where(spawn => FeedThings.TeamOf(spawn) == me.Team)];
-        if (own.Length == 0) own = spawns;
+        foreach ((int creator, int role) in me.ClassAvatars)
+            if (role == me.ActiveSpawnRole && session.World.Find(creator) is not null) return Standing(creator);
+
+        WorldObject[] points = [.. FeedThings.SpawnTypes.SelectMany(session.World.FindAll)];
+        WorldObject[] classes = [.. session.World.FindAll(WorldObjectType.AvatarSpawnRoleCreator)];
+        WorldObject[] own = [.. points.Where(spawn => FeedThings.TeamOf(spawn) == me.Team)];
+        if (own.Length == 0) own = [.. classes.Where(spawn => FeedThings.TeamOf(spawn) == me.Team && FeedThings.Number(spawn.Data, "RequiredRank", 0f) <= 0f)];
+        if (own.Length == 0) own = points.Length > 0 ? points : classes;
         return own.Length > 0 ? Standing(own[Random.Shared.Next(own.Length)].Id) : (FeedThings.ToVector(session.World.Spawn), 0f);
     }
 

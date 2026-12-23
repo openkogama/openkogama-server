@@ -193,7 +193,9 @@ static class FeedThings
 
     public static bool IsModel(WorldObject obj) => Models.Contains(obj.Type);
 
-    public static Team? TeamOf(WorldObject spawn) => Spawns.TryGetValue(spawn.Type, out byte team) ? (Team)(team - 1) : null;
+    public static Team? TeamOf(WorldObject spawn) =>
+        Spawns.TryGetValue(spawn.Type, out byte team) ? (Team)(team - 1)
+        : spawn.Type == WorldObjectType.AvatarSpawnRoleCreator && Value(spawn.Data, "team") is int side && Enum.IsDefined((Team)side) ? (Team)side : null;
 
     public static bool IsCoin(WorldObject obj) => obj.Type is Coin or CoinChest;
 
@@ -395,7 +397,7 @@ static class FeedThings
                 Add(FeedTrait.Use, writer => writer.Text("door"));
                 break;
 
-            case WorldObjectType.AvatarSpawnRoleCreator:
+            case WorldObjectType.AvatarSpawnRoleCreator when build:
                 Add(FeedTrait.Use, writer => writer.Text("class"));
                 break;
         }
