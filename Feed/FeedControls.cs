@@ -144,6 +144,10 @@ sealed partial class FeedControls(Func<OperationCode, (ParameterKey Key, object 
                 case FeedAction.Mood:
                     Mood(message.Byte() != 0 ? FeedMood.Read(message) : null);
                     break;
+
+                case FeedAction.Publish:
+                    Publish(message.Int());
+                    break;
             }
     }
 

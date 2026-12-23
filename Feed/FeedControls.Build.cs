@@ -65,6 +65,13 @@ sealed partial class FeedControls
         });
     }
 
+    void Publish(int ticket)
+    {
+        bool may = Builds && session.WorldId is not null && Plugins.PluginHost.Admin(me);
+        if (may) session.Publish();
+        Answer(ticket, 0, may ? Fine : NotAllowed);
+    }
+
     static bool Reachable(Vector3 at) => MathF.Max(MathF.Abs(at.X), MathF.Max(MathF.Abs(at.Y), MathF.Abs(at.Z))) <= Farthest;
 
     static (ParameterKey Key, object Value)[] Place(Vector3 at, Quaternion turn) =>
