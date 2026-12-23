@@ -93,9 +93,9 @@ static class FeedMaterials
     static readonly (string Key, uint Color, string Instead)[] Skins =
     [
         ("skin.pale", 0xCDA896, "sand.light"),
-        ("skin.light", 0xC19482, "brown.light"),
-        ("skin.olive", 0xB88F7A, "brown.light"),
-        ("skin.tan", 0xAD826E, "brown.light"),
+        ("skin.light", 0xBE9582, "brown.light"),
+        ("skin.olive", 0xAF8B72, "brown.light"),
+        ("skin.tan", 0x9D7561, "brown.light"),
         ("skin.brown", 0x815F51, "brown"),
         ("skin.deep", 0x684C42, "brown.dark"),
         ("skin.dark", 0x4E3932, "brown.dark"),
@@ -103,8 +103,8 @@ static class FeedMaterials
         ("hair.dark", 0x3C2D26, "wood.dark"),
         ("hair.brown", 0x5C4434, "brown.dark"),
         ("hair.light", 0x7D6048, "wood"),
-        ("hair.blond", 0xB09068, "sand"),
-        ("hair.fair", 0xC8AC82, "sand.light"),
+        ("hair.blond", 0xAC8C62, "sand"),
+        ("hair.fair", 0xC4A87C, "sand.light"),
         ("hair.ginger", 0x8E5030, "orange.dark"),
         ("hair.gray", 0x8C8882, "gray"),
         ("hair.white", 0xC6C2BA, "gray.light"),
