@@ -115,6 +115,12 @@ public sealed class HttpServer(string prefix, WebApi api)
                 request.Headers["Origin"] ?? (request.Headers["Sec-Fetch-Site"] is "cross-site" or "same-site" ? "null" : null));
             if (Feed is not null && request.IsWebSocketRequest && path.TrimEnd('/') == "/play")
             {
+                if (call.Origin is not null)
+                {
+                    response.StatusCode = 403;
+                    response.Close();
+                    return;
+                }
                 HttpListenerWebSocketContext accepted = await context.AcceptWebSocketAsync(null);
                 _ = Feed.ServeAsync(accepted.WebSocket, call, new IPEndPoint(forwarded ?? remote, request.RemoteEndPoint.Port), client);
                 return;
