@@ -68,7 +68,7 @@ Stores.Worlds = new SqliteWorldStore(database);
 Stores.Friends = new SqliteFriendStore(database);
 Stores.Images = new SqliteImageStore(database);
 Stores.Market = new SqliteMarketStore(database);
-Session.EnsureDefaultWorld();
+if (!feedOnly) Session.EnsureDefaultWorld();
 Session.KeepPlayChanges = serverInfo.KeepPlayChanges;
 AntiCheat.Crash = serverInfo.AntiCheatCrash;
 AntiCheat.Spam = serverInfo.AntiCheatSpam;
