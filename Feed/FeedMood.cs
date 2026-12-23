@@ -6,8 +6,8 @@ sealed record FeedMood
     const float LongestDay = 1440f;
     const float FarthestHaze = 10000f;
 
-    public uint Top { get; init; } = 0x5E8FC4;
-    public uint Horizon { get; init; } = 0xCCD9DB;
+    public uint Top { get; init; } = 0x4D8AD6;
+    public uint Horizon { get; init; } = 0xB8D9F2;
     public float HazeFrom { get; init; } = 90f;
     public float HazeTo { get; init; } = 700f;
     public float Hours { get; init; } = NoonHours;
