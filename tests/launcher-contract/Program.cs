@@ -321,6 +321,8 @@ sealed class TestWorlds : IWorldStore
     public bool Rename(int id, string name) => false;
     public bool Platformer(int id) => false;
     public bool SetPlatformer(int id, bool platformer) => false;
+    public byte[]? Mood(int id, bool play) => null;
+    public void SetMood(int id, byte[]? mood) => throw new NotSupportedException();
     public bool Delete(int id) => false;
 }
 

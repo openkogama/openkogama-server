@@ -166,6 +166,10 @@ public sealed class Database
         """
         ALTER TABLE worlds ADD COLUMN platformer INTEGER NOT NULL DEFAULT 0;
         """,
+        """
+        ALTER TABLE worlds ADD COLUMN mood BLOB;
+        ALTER TABLE worlds ADD COLUMN published_mood BLOB;
+        """,
     ];
 
     readonly string _connectionString;

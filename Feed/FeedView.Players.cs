@@ -125,6 +125,7 @@ sealed partial class FeedView
             else guise.Write(writer);
             foreach ((int id, byte[] model) in actor == me.Actor ? [] : guise.Models)
                 if (_models.Add(id)) send(model);
+            writer.Write(avatarId);
             send(writer.ToArray());
             return;
         }
@@ -148,6 +149,7 @@ sealed partial class FeedView
             writer.Turn(turn);
             writer.Size(scale);
         }
+        writer.Write(avatarId);
         send(writer.ToArray());
     }
 

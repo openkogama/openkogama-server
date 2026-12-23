@@ -69,6 +69,7 @@ enum FeedAction : byte
     Set = 0x18,
     Restore = 0x19,
     Wear = 0x1A,
+    Mood = 0x1B,
 }
 
 enum FeedTrait : byte

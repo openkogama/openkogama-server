@@ -55,6 +55,16 @@ sealed partial class FeedControls
         Answer(ticket, id, why);
     }
 
+    void Mood(FeedMood? mood)
+    {
+        if (Builds) session.Mood = mood?.ToArray();
+        show(view =>
+        {
+            if (Builds) view.Believe(mood);
+            else view.SkyAgain();
+        });
+    }
+
     static bool Reachable(Vector3 at) => MathF.Max(MathF.Abs(at.X), MathF.Max(MathF.Abs(at.Y), MathF.Abs(at.Z))) <= Farthest;
 
     static (ParameterKey Key, object Value)[] Place(Vector3 at, Quaternion turn) =>
