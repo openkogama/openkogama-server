@@ -17,8 +17,8 @@ public sealed partial class Session
     readonly int? _worldId;
     long _playSavedAt = Environment.TickCount64;
     const int SaveCostShare = 10;
-    const long QuietBeforeSave = 10_000;
-    const long LongestUnsaved = 60_000;
+    public static long QuietBeforeSave { get; set; } = 10_000;
+    public static long LongestUnsaved { get; set; } = 60_000;
     long _editSavedAt;
     long _editSaveCost;
     const long WarnEveryMs = 60_000;

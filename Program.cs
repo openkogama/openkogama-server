@@ -42,6 +42,7 @@ if (args is ["client", "fix", .. var fix])
 LogFile.Start("logs");
 AppDomain.CurrentDomain.UnhandledException += (_, crash) => Console.WriteLine($"error {(crash.ExceptionObject as Exception)?.Message}");
 bool feedOnly = args.Contains("--feed-only");
+if (feedOnly) (Session.QuietBeforeSave, Session.LongestUnsaved) = (1_500, 10_000);
 AssetCache.Offline = feedOnly || args.Contains("--offline");
 var serverInfo = ServerInfo.Load("server.json");
 if (serverInfo.Shared && serverInfo.Accounts != AccountMode.Offline)
@@ -116,7 +117,7 @@ void StartGame()
     {
         while (true)
         {
-            await Task.Delay(5000);
+            await Task.Delay(feedOnly ? 1000 : 5000);
             host.SaveAll();
         }
     });
