@@ -59,7 +59,7 @@ public sealed class SpawnVehicleWithDriver(PhotonServer server, Session session)
         });
         session.World.Modify(driverId, obj => obj.SetRuntime("seat", PackedType.Int32, (int)seat));
         session.World.Modify(spawnerId, obj => obj.SetRuntime("UseTime", PackedType.Int32, now));
-        session.MarkPickupTaken(spawnerId, session.NpcClock() + (Find(spawner.Data, "RespawnInterval") as int? ?? UsualIntervalMs));
+        if (session.Play) session.MarkPickupTaken(spawnerId, session.NpcClock() + (Find(spawner.Data, "RespawnInterval") as int? ?? UsualIntervalMs));
 
         PhotonDictionary spawned = PhotonDictionary.Untyped();
         spawned.Add(Driver, driverId);
