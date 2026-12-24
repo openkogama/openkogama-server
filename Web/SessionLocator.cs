@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Specialized;
+using OpenKogama.Kogama.Protocols;
 using OpenKogama.Storage;
 
 namespace OpenKogama.Web;
@@ -34,6 +35,11 @@ public static class SessionLocator
 
     public static string UrlFor(int profile) => Tunneled.TryGetValue(profile, out string? via) ? "http://" + via : PublicUrl;
 
+    public static string FixedPortHost(string? via) => via is null ? GameServer2012 ?? GameServer : P2p.Tunnel.Address2012.ToString();
+
+    public static bool AddsPort(string? client) =>
+        client is not null && ProtocolTable.Resolve(client) is string table && ProtocolTable.For(table).Content.FixedPort == true;
+
     public static string? Answer(string path, NameValueCollection query, string? via = null)
     {
         bool edit = path.EndsWith("/PHP/EditSessionLocator.php", StringComparison.OrdinalIgnoreCase);
@@ -46,7 +52,7 @@ public static class SessionLocator
         Console.WriteLine($"session locator: {(edit ? "edit" : "play")} planet '{planet}' {(found ? "found" : "missing")}");
 
         if (!found) return "STATUS:'1' GAMESERVERIP:'' GAMENAME:''";
-        string server = via is null ? GameServer2012 ?? GameServer : P2p.Tunnel.Address2012.ToString();
+        string server = FixedPortHost(via);
         return edit ? $"STATUS:'3' GAMESERVERIP:'{server}'" : $"STATUS:'2' GAMESERVERIP:'{server}' GAMENAME:'{id}'";
     }
 }

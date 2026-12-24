@@ -176,7 +176,7 @@ string SessionJson(int profile, GameMode mode, int world, string? client, string
 {
     string root = via is null ? publicBase : "http://" + via;
     return JsonSerializer.Serialize(
-        new SessionData(via ?? photonAddress, profile, world, mode, "en_US", false, profile.ToString(),
+        new SessionData(SessionLocator.AddsPort(client) ? SessionLocator.FixedPortHost(via) : via ?? photonAddress, profile, world, mode, "en_US", false, profile.ToString(),
             root + "/ping", root + "/disconnect", root + "/reward", client),
         jsonOptions);
 }

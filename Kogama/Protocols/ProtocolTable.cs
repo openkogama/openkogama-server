@@ -27,10 +27,10 @@ public sealed class ProtocolTable
     public Dictionary<string, ObjectDefaults> Objects { get; private set; } = [];
     public List<string> NestedWorlds { get; private set; } = [];
     public Dictionary<string, StateType> StateTypes { get; private set; } = [];
-    public ContentRule Content { get; private set; } = new(null, null, null, null);
+    public ContentRule Content { get; private set; } = new(null, null, null, null, null);
 
     public sealed record StateType(string Client, string Server);
-    public sealed record ContentRule(string? Streaming, int? Materials, Dictionary<int, string>? MaterialPaths, bool? AsciiStrings);
+    public sealed record ContentRule(string? Streaming, int? Materials, Dictionary<int, string>? MaterialPaths, bool? AsciiStrings, bool? FixedPort);
 
     public sealed record NestedRule(string Parameter, string Path, string Keys, Dictionary<string, JsonElement>? Defaults);
     public sealed record ValueRule(string Parameter, string? Enum, Dictionary<string, int>? Map);

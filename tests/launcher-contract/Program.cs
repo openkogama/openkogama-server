@@ -121,6 +121,12 @@ try
     string Launched(params (string Key, string Value)[] parameters) => Session(reauthing.Route(Get("/session", [("mode", "play"), ("world", "7"), .. parameters]))).GetProperty("token").GetString()!;
     Check(!Reauths.Desktop(Launched(("transport", "ws"))) && Reauths.Desktop(Launched(("transport", "ws"), ("platform", "windows"))),
         "a windows game that joins through websockets is told apart from one in a browser");
+    Check(SessionLocator.AddsPort("1.8.0.2") && !SessionLocator.AddsPort("1.8.3.2") && !SessionLocator.AddsPort("1.25.12.280") && !SessionLocator.AddsPort(null),
+        "only the client that puts the port on by itself gets an address without one");
+    var january = OpenKogama.Kogama.Protocols.ProtocolTable.For("1.8.0.2");
+    Check(OpenKogama.Kogama.Protocols.ProtocolTable.IsLegacy("1.8.0.2") && january.Nested.Count > 0 && january.Content is { FixedPort: true, Materials: 53, AsciiStrings: true }
+        && january.DBQuery["RequestMaterials"] == 45 && OpenKogama.Kogama.Protocols.ProtocolTable.For("1.8.3.2").DBQuery["RequestMaterials"] == 43,
+        "the january 2014 client has its own query numbers and takes the rest from 1.8.3.2");
     JsonElement launched = Session(reauthing.Route(Get("/session", ("mode", "play"), ("world", "7"), ("key", "launch-1"))));
     string launchToken = launched.GetProperty("token").GetString()!;
     Reauths.Schedule(launchToken, new Reauths.Plan(9, null, new Dictionary<string, object?>()));
@@ -214,6 +220,10 @@ try
     Check(tree.Subtree(looped.Id).Count == 1 && tree.Subtree(top.Id).Select(obj => obj.Id).SequenceEqual([top.Id, group.Id, light.Id]),
         "an object that is its own parent is walked once and a tree is walked parents first");
     Check(!OpenKogama.World.GameWorld.FromData("wiped", null, [new byte[20]]).HasRootGroup, "an emptied world has no root group, so it is neither saved nor loaded");
+    OpenKogama.World.WorldObject[] windy = [.. new[] { (int)OpenKogama.World.WorldObjectType.Group, (int)OpenKogama.World.WorldObjectType.PointLight, 170 }
+        .Select((type, index) => new OpenKogama.World.WorldObject { Id = index + 1, ParentId = index == 0 ? 0 : 1, Type = (OpenKogama.World.WorldObjectType)type })];
+    var converted = OpenKogama.World.WorldSerializer.Read(OpenKogama.World.LegacyWorld.Convert(OpenKogama.World.WorldSerializer.Write([], windy), january, runtime: true, out int left));
+    Check(left == 1 && converted.Objects.Select(obj => obj.Id).SequenceEqual([1, 2]), "a 2014 client never gets an object from a later version that it cannot create");
     var seat = Request(OpenKogama.Kogama.OperationCode.AttachWorldObjectToSeat,
         (OpenKogama.Kogama.ParameterKey.WorldObjectIDs, new Dictionary<object, object?> { [(byte)0] = top.Id, [(byte)4] = group.Id }));
     var spawn = Request(OpenKogama.Kogama.OperationCode.SpawnVehicleWithDriver,
