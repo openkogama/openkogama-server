@@ -313,23 +313,26 @@ sealed class CollisionWorld
 
     CubeData? Cube(Body body, int x, int y, int z)
     {
-        if (_cubes.TryGetValue((body.Index, x, y, z), out CubeData? known)) return known;
-        CubeData? data = null;
-        if (body.Cubes.Get(x, y, z) is { } cube)
+        lock (_cubes)
         {
-            var local = new Vector3[8];
-            var world = new Vector3[8];
-            CubeShape.Corners(cube, local);
-            var center = new Vector3(x, y, z);
-            for (int i = 0; i < 8; i++)
+            if (_cubes.TryGetValue((body.Index, x, y, z), out CubeData? known)) return known;
+            CubeData? data = null;
+            if (body.Cubes.Get(x, y, z) is { } cube)
             {
-                local[i] += center;
-                world[i] = Vector3.Transform(local[i], body.LocalToWorld);
+                var local = new Vector3[8];
+                var world = new Vector3[8];
+                CubeShape.Corners(cube, local);
+                var center = new Vector3(x, y, z);
+                for (int i = 0; i < 8; i++)
+                {
+                    local[i] += center;
+                    world[i] = Vector3.Transform(local[i], body.LocalToWorld);
+                }
+                data = new CubeData(cube, HiddenSides(body, x, y, z, cube), local, world);
             }
-            data = new CubeData(cube, HiddenSides(body, x, y, z, cube), local, world);
+            _cubes[(body.Index, x, y, z)] = data;
+            return data;
         }
-        _cubes[(body.Index, x, y, z)] = data;
-        return data;
     }
 
     static byte HiddenSides(Body body, int x, int y, int z, byte[] cube)
