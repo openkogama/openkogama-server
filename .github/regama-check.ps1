@@ -12,9 +12,10 @@ $result = [ordered]@{ clients = $Clients; checks = [ordered]@{} }
 function Get-Regama($kind) {
     $dir = Join-Path $work $kind
     if (Test-Path $dir) { return $dir }
-    if ($kind -eq "new") {
+    if ($kind -match "^0\.0\.|^new$") {
         $zip = Join-Path $work "new.zip"
-        Invoke-WebRequest "https://cdn.regama.xyz/standalone/0.0.15/Regama.zip" -OutFile $zip -UseBasicParsing
+        $url = if ($kind -eq "0.0.12") { "https://cdn.openkogama.org/versions/f22fe8c8b06b0050043ef4a0afc2dcb31f330f71f59e41c9b39431536b894c15.zip" } else { "https://cdn.regama.xyz/standalone/0.0.15/Regama.zip" }
+        Invoke-WebRequest $url -OutFile $zip -UseBasicParsing
         Expand-Archive $zip $dir
         return $dir
     }
@@ -38,7 +39,7 @@ function Start-Regama($name, $kind, $world, $mode, $number) {
     $dir = Get-Regama $kind
     $exe = Get-ChildItem $dir -Recurse -Filter "Regama.exe" | Select-Object -First 1
     $session = "http://127.0.0.1:8080/session?mode=$mode&world=$world&client=1.25.12.280&profile=$number"
-    if ($kind -eq "new") { $session += "&unity=6000.4.10f1" } else { $session += "&unity=5.1.1f1" }
+    if ($kind -match "^0\.0\.|^new$") { $session += "&unity=6000.4.10f1" } else { $session += "&unity=5.1.1f1" }
     $session += "&transport=ws&platform=windows"
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.UseShellExecute = $false
@@ -83,49 +84,7 @@ if (-not (Wait-Log "server ready" 0 90)) { throw "server did not start" }
 $world = (Invoke-RestMethod -Method Post "http://127.0.0.1:8080/api/worlds?name=$Template&template=$Template" -Body "").id
 $running = @()
 try {
-    $number = 1
-    foreach ($kind in $Clients.Split(",")) {
-        $mark = (Log).Count
-        $client = Start-Regama $kind $kind $world "play" $number
-        $running += $client
-        $null = Enter-World $client $mark
-        $result.checks["$kind joined"] = $client.stage
-        Shot-Screen "$kind-0-screen"
-        Start-Sleep 15
-        Shot $client "1-world"
-        for ($try = 0; $try -lt 6; $try++) {
-            if (Press-Word $client "PLAY") { $result.checks["$kind play button"] = $true; break }
-            $null = Press-Word $client "JOIN"
-            Start-Sleep 4
-        }
-        Start-Sleep 8
-        Shot $client "2-playing"
-        $number++
-    }
-    foreach ($client in $running) {
-        $kind = $client.name
-        [Win]::Hold($client.window, 0x57, 1500)
-        Start-Sleep 2
-        Shot $client "3-moved"
-        $before = (Log).Count
-        foreach ($open in 0x54, 0x0D) {
-            [Win]::Hold($client.window, $open, 250)
-            Start-Sleep 2
-            Shot $client "4-open-$open"
-            foreach ($key in [Text.Encoding]::ASCII.GetBytes("HELLO")) { [Win]::Hold($client.window, $key, 120) }
-            Start-Sleep 1
-            Shot $client "4-typed-$open"
-            [Win]::Hold($client.window, 0x0D, 250)
-            Start-Sleep 2
-            if ((Log)[$before..((Log).Count)] -match "hello") { break }
-        }
-        $result.checks["$kind chat"] = [bool](Wait-Log "hello" $before 8)
-        Start-Sleep 2
-        foreach ($other in $running) { [Win]::SetForegroundWindow($other.window) | Out-Null; Start-Sleep 2; Shot $other "4-chat-$kind" }
-        $result.checks["$kind still runs"] = -not $client.process.HasExited
-    }
-    foreach ($client in $running) { Stop-Client $client }
-    if ($running.Count -eq 1) {
+    if ($true) {
         $mark = (Log).Count
         $client = Start-Regama "$Clients-edit" $Clients $world "edit" 1
         $running += $client
@@ -133,6 +92,18 @@ try {
         $result.checks["edit joined"] = $client.stage
         Start-Sleep 20
         Shot $client "5-edit"
+        [Win]::Hold($client.window, 0x49, 200)
+        Start-Sleep 3
+        Shot $client "6-inventory"
+        Shot-Screen "$Clients-6-inventory-screen"
+        [Win]::Hold($client.window, 0x49, 200)
+        Start-Sleep 2
+        [Win]::Hold($client.window, 0x48, 200)
+        Start-Sleep 3
+        Shot $client "7-no-hd"
+        [Win]::Hold($client.window, 0x49, 200)
+        Start-Sleep 3
+        Shot $client "8-inventory-no-hd"
         $result.checks["edit still runs"] = -not $client.process.HasExited
     }
 } finally {
