@@ -118,7 +118,7 @@ public static partial class CustomContent
 
     public static string SoundKey(PhotonPeer peer, Player player) =>
         peer.Translator is Kogama.Protocols.LegacyTranslator ? SoundKey(WebPlayerSet)
-            : SoundKey((BundleSets.For(player.Build, player.Unity) ?? BundleSets.Legacy) + (peer.IsWebSocket ? BundleSets.WebGL : ""));
+            : SoundKey((BundleSets.For(player.Build, player.Unity) ?? BundleSets.Legacy) + (player.Browser ? BundleSets.WebGL : ""));
 
     // Older clients play only sounds their streaming list knows, so custom sounds go in there as free ambient audio.
     public static IEnumerable<StreamingAsset> Listed(PhotonPeer peer, Player? player, object? types)

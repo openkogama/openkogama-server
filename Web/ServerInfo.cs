@@ -44,7 +44,7 @@ public sealed class ServerInfo
     public string AccountsUrl { get; init; } = "https://accounts.openkogama.org";
     public string[] Addresses { get; init; } = [];
 
-    public static readonly string[] Features = ["player", "player-deflate", "content", "tcp", "low-latency"];
+    public static readonly string[] Features = ["player", "player-deflate", "content", "tcp", "low-latency", "regama"];
 
     public string[] FeaturesNow()
     {

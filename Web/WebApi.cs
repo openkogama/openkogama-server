@@ -104,7 +104,7 @@ public sealed class WebApi
             int udp = ServerInfo.PhotonPort;
             if (request.Via is not null)
             {
-                features = [.. features.Where(feature => feature != "tcp")];
+                features = [.. features.Where(feature => feature is not ("tcp" or "regama"))];
                 int colon = request.Via.LastIndexOf(':');
                 if (colon > 0 && int.TryParse(request.Via.AsSpan(colon + 1), out int viaPort) && viaPort > 0)
                     udp = viaPort;
@@ -203,7 +203,7 @@ public sealed class WebApi
             string[] patches = query["patches"]?.Split(',') ?? [];
             return ApiResponse.Json(Issue(new Reauths.Origin(profile, nickname, query["client"], request.Via, query["transport"] == "ws", world, mode, Key: query["key"],
                 Reloads: patches.Contains("world-switch"), Language: ClientLanguages.Clean(query["language"]), Tcp: patches.Contains("tcp"),
-                Themes: patches.Contains("themes") ? query["themes"] : null, Teleports: patches.Contains("teleport"), LowLatency: patches.Contains("low-latency"),
+                Themes: patches.Contains("themes") ? query["themes"] : null, Teleports: patches.Contains("teleport"), LowLatency: patches.Contains("low-latency"), Desktop: query["platform"] == "windows",
                 Source: SessionTokens.SourceOf(request.From, request.Via is not null))));
         }
 
@@ -380,17 +380,17 @@ public sealed class WebApi
             return ApiResponse.Json("{}");
         }
 
-        if (path.StartsWith("/api/xp_level/"))
+        if (path.StartsWith("/api/xp_level/") || path.StartsWith("/api/xpLevel/"))
         {
-            int profile = int.TryParse(query["profile_id"], out int id) ? id : 0;
-            switch (path["/api/xp_level/".Length..].TrimEnd('/'))
+            int profile = int.TryParse(query["profile_id"] ?? query["profileId"], out int id) ? id : 0;
+            switch (path[(path.IndexOf('/', "/api/".Length) + 1)..].TrimEnd('/'))
             {
-                case "init_data":
+                case "init_data" or "initData":
                     string root = request.Via is null ? ServerInfo.PublicUrl.TrimEnd('/') : "http://" + request.Via;
                     return ApiResponse.Json(Leveling.InitData(profile, root + "/badges/").ToJsonString());
                 case "level":
                     return ApiResponse.Json(Leveling.LevelOf(profile).ToString());
-                case "xp_limits_data":
+                case "xp_limits_data" or "xpLimitsData":
                     return ApiResponse.Json(Leveling.Limits(int.TryParse(query["level"], out int level) ? level : 1).ToJsonString());
                 case "xp":
                     NameValueCollection form = Form(request);

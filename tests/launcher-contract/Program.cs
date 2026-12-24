@@ -87,7 +87,7 @@ try
     Check(gated.Route(Get("/session", ("mode", "play"), ("client", "3.5.25"))).Status == 403, "session refuses versions outside clients");
     using (JsonDocument server = JsonDocument.Parse(api.Route(Get("/api/server")).Body))
         Check(server.RootElement.GetProperty("features").EnumerateArray().Select(feature => feature.GetString()).ToHashSet()
-            .SetEquals(["player", "player-deflate", "content", "tcp", "low-latency"]), "the server lists what newer launchers may use");
+            .SetEquals(["player", "player-deflate", "content", "tcp", "low-latency", "regama"]), "the server lists what newer launchers may use");
     Check(api.Route(Get("/session", ("mode", "play"), ("ticket", "from-a-newer-launcher"), ("future", "1"))).Status == 200,
         "session ignores parameters it does not know, so newer launchers still get in");
     string issued = SessionTokens.Issue(4, " nightus ");
@@ -118,6 +118,9 @@ try
     Check(moved.GetProperty("planetID").GetInt32() == 9 && moved.GetProperty("gameMode").GetInt32() == (int)GameMode.Edit
         && moved.GetProperty("language").GetString() == "pl_PL" && !moved.TryGetProperty("planetName", out _),
         "a planned reauth moves the client and a plugin can set or drop any session field");
+    string Launched(params (string Key, string Value)[] parameters) => Session(reauthing.Route(Get("/session", [("mode", "play"), ("world", "7"), .. parameters]))).GetProperty("token").GetString()!;
+    Check(!Reauths.Desktop(Launched(("transport", "ws"))) && Reauths.Desktop(Launched(("transport", "ws"), ("platform", "windows"))),
+        "a windows game that joins through websockets is told apart from one in a browser");
     JsonElement launched = Session(reauthing.Route(Get("/session", ("mode", "play"), ("world", "7"), ("key", "launch-1"))));
     string launchToken = launched.GetProperty("token").GetString()!;
     Reauths.Schedule(launchToken, new Reauths.Plan(9, null, new Dictionary<string, object?>()));
@@ -245,6 +248,10 @@ try
     Directory.Delete(backups, true);
     Check(new ServerInfo { PublicUrl = "https://example.com" }.Shared && !new ServerInfo().Shared, "accounts only on a public server");
     Stores.Profiles = profiles;
+    foreach (string path in new[] { "/api/xp_level/init_data/", "/api/xpLevel/initData/" })
+        Check(Session(api.Route(Get(path, ("profile_id", "5"), ("profileId", "5")))).EnumerateObject().Any(), $"levels answer at {path}");
+    Check(Session(api.Route(Get("/api/xpLevel/xpLimitsData/", ("level", "2")))).ToString() == Session(api.Route(Get("/api/xp_level/xp_limits_data/", ("level", "2")))).ToString(),
+        "level limits are the same at both addresses");
     using var central = ECDsa.Create(ECCurve.NamedCurves.nistP256);
     CentralKey.Current = central;
     WebApi Server(AccountMode mode) => new() { ServerInfo = new ServerInfo { PublicUrl = "https://Example.com/", Accounts = mode }, SessionJson = (_, _, _, _, _) => "{}" };

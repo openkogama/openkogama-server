@@ -93,7 +93,7 @@ public sealed class Join(Session session) : IOperationHandler
                 [(byte)ParameterKey.PublishLevel] = 0,
                 [(byte)ParameterKey.Format] = SecurityHelper.Encrypt("openkogama"),
                 [(byte)ParameterKey.APIUrl] = $"{SessionLocator.UrlFor(player.ProfileId)}/api/",
-                [(byte)ParameterKey.AssetBundleRootUrl] = peer.Translator is Kogama.Protocols.LegacyTranslator ? $"{SessionLocator.BundlesFor(player.ProfileId, player.Unity)}/bundles-3x/" : BundleSets.Url(player.Build, peer.IsWebSocket, player.Unity, SessionLocator.BundlesFor(player.ProfileId, player.Unity)),
+                [(byte)ParameterKey.AssetBundleRootUrl] = peer.Translator is Kogama.Protocols.LegacyTranslator ? $"{SessionLocator.BundlesFor(player.ProfileId, player.Unity)}/bundles-3x/" : BundleSets.Url(player.Build, player.Browser, player.Unity, SessionLocator.BundlesFor(player.ProfileId, player.Unity)),
                 [(byte)ParameterKey.LevelingSilentMode] = false,
                 [(byte)ParameterKey.SentryUrl] = SessionLocator.UrlFor(player.ProfileId).Replace("://", "://openkogama:openkogama@") + "/sentry/1",
                 [(byte)ParameterKey.AntiCheatData] = NoBannedTools,
@@ -123,7 +123,7 @@ public sealed class Join(Session session) : IOperationHandler
             },
         };
 
-        if (peer.IsWebSocket) response.Parameters[(byte)ParameterKey.AssetBundleRootUrlWebGL] = BundleSets.Url(player.Build, webgl: true, player.Unity, SessionLocator.BundlesFor(player.ProfileId, player.Unity));
+        if (player.Browser) response.Parameters[(byte)ParameterKey.AssetBundleRootUrlWebGL] = BundleSets.Url(player.Build, webgl: true, player.Unity, SessionLocator.BundlesFor(player.ProfileId, player.Unity));
         peer.Send(response);
         Console.WriteLine($"peer {peer.Id}: joined");
     }
