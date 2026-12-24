@@ -1,0 +1,56 @@
+name: regama check
+
+on:
+  push:
+    branches: [regama-check]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: openkogama-server
+      - uses: actions/checkout@v4
+        with:
+          repository: openkogama/openkogama-photon
+          path: openkogama-photon
+      - uses: actions/checkout@v4
+        with:
+          repository: openkogama/openkogama-mods
+          path: openkogama-mods
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet publish openkogama-server/openkogama-server.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o server
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server
+          path: server
+          retention-days: 1
+
+  play:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        clients: [new, old, "new,old"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: server
+          path: server
+      - run: ./.github/regama-check.ps1 -Clients "${{ matrix.clients }}" -Server server -Out out
+        shell: powershell
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: regama-${{ matrix.clients }}
+          path: out
+          retention-days: 3
