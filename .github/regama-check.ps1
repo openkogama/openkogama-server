@@ -26,6 +26,11 @@ function Get-Regama($kind) {
         curl.exe -sSfL --retry 5 --retry-all-errors -o $path $url
         if ((Get-Item $path).Length -ne [long]$file.size) { throw "$($file.name) came broken" }
     }
+    if ($kind -eq "fixed") {
+        $code = Join-Path $dir "Regama_Data\Managed\Assembly-CSharp.dll"
+        Copy-Item $code "$code.original"
+        & (Join-Path $Server "openkogama-server.exe") client fix "$code.original" $code colossus-laser world-switch teleport camera low-latency use-icon | Set-Content (Join-Path $Out "fixes.txt")
+    }
     return $dir
 }
 
@@ -33,7 +38,8 @@ function Start-Regama($name, $kind, $world, $mode, $number) {
     $dir = Get-Regama $kind
     $exe = Get-ChildItem $dir -Recurse -Filter "Regama.exe" | Select-Object -First 1
     $session = "http://127.0.0.1:8080/session?mode=$mode&world=$world&client=1.25.12.280&profile=$number"
-    if ($kind -eq "new") { $session += "&unity=6000.4.10f1&transport=ws&platform=windows" } else { $session += "&unity=5.1.1f1" }
+    if ($kind -eq "new") { $session += "&unity=6000.4.10f1" } else { $session += "&unity=5.1.1f1" }
+    $session += "&transport=ws&platform=windows"
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.UseShellExecute = $false
     $psi.EnvironmentVariables["http_proxy"] = "http://127.0.0.1:8081"
@@ -46,6 +52,14 @@ function Start-Regama($name, $kind, $world, $mode, $number) {
     for ($i = 0; $i -lt 60 -and $client.window -eq [IntPtr]::Zero -and -not $process.HasExited; $i++) { Start-Sleep 1; $process.Refresh(); $client.window = $process.MainWindowHandle }
     if ($client.window -ne [IntPtr]::Zero) { [Win]::Place($client.window, 0, 0, 960, 600) }
     return $client
+}
+
+function Shot-Screen($label) {
+    $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $bitmap = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+    $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+    $graphics.CopyFromScreen(0, 0, 0, 0, $bitmap.Size)
+    $bitmap.Save((Join-Path $Out "$label.png"), [System.Drawing.Imaging.ImageFormat]::Png)
 }
 
 function Press-Word($client, $word) {
@@ -76,6 +90,7 @@ try {
         $running += $client
         $null = Enter-World $client $mark
         $result.checks["$kind joined"] = $client.stage
+        Shot-Screen "$kind-0-screen"
         Start-Sleep 15
         Shot $client "1-world"
         for ($try = 0; $try -lt 6; $try++) {
@@ -93,8 +108,18 @@ try {
         Start-Sleep 2
         Shot $client "3-moved"
         $before = (Log).Count
-        Say $client "hello from $kind"
-        $result.checks["$kind chat"] = [bool](Wait-Log "hello from $kind" $before 8)
+        foreach ($open in 0x54, 0x0D) {
+            [Win]::Hold($client.window, $open, 250)
+            Start-Sleep 2
+            Shot $client "4-open-$open"
+            foreach ($key in [Text.Encoding]::ASCII.GetBytes("HELLO")) { [Win]::Hold($client.window, $key, 120) }
+            Start-Sleep 1
+            Shot $client "4-typed-$open"
+            [Win]::Hold($client.window, 0x0D, 250)
+            Start-Sleep 2
+            if ((Log)[$before..((Log).Count)] -match "hello") { break }
+        }
+        $result.checks["$kind chat"] = [bool](Wait-Log "hello" $before 8)
         Start-Sleep 2
         foreach ($other in $running) { [Win]::SetForegroundWindow($other.window) | Out-Null; Start-Sleep 2; Shot $other "4-chat-$kind" }
         $result.checks["$kind still runs"] = -not $client.process.HasExited
