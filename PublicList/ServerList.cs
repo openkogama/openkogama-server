@@ -32,6 +32,7 @@ public sealed class ServerList(int port, string bans)
         public string Title = "";
         public string[] Clients = [];
         public bool Thumbnail;
+        public int? Players;
         public byte[]? Image;
         public string? ImageHash;
         public long ImageChecked;
@@ -130,6 +131,9 @@ public sealed class ServerList(int port, string bans)
             foreach ((string source, (string address, long seen)) in _playing)
                 if (now - seen < PlayingMs && !banned.Contains(source))
                     players[address] = players.GetValueOrDefault(address) + 1;
+            foreach (Entry entry in visible)
+                if (entry.Players is int inside && inside < players.GetValueOrDefault(entry.Address))
+                    players[entry.Address] = inside;
             played = visible.ToDictionary(entry => entry.Address, entry => _played.GetValueOrDefault(entry.Address));
         }
         var list = new JsonArray();
@@ -260,11 +264,14 @@ public sealed class ServerList(int port, string bans)
                 if (_playing.TryGetValue(source, out var playing) && playing.Address == address) _playing.Remove(source);
                 return 200;
             }
-            if (!_entries.ContainsKey(address)) return 404;
+            if (!_entries.TryGetValue(address, out Entry? entry)) return 404;
             if (_playing.Count >= MaxPlaying && !_playing.ContainsKey(source)) return 429;
             _playing[source] = (address, Environment.TickCount64);
-            _played[address] = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            _playedChanged = true;
+            if (entry.Players != 0)
+            {
+                _played[address] = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                _playedChanged = true;
+            }
         }
         return 200;
     }
@@ -377,6 +384,7 @@ public sealed class ServerList(int port, string bans)
                 entry.Title = title;
                 entry.Clients = Clients(server);
                 entry.Thumbnail = server["thumbnail"]?.GetValue<string>() == "/api/server/thumbnail";
+                entry.Players = server["players"] is JsonValue count && count.TryGetValue(out int inside) ? Math.Max(inside, 0) : null;
                 entry.Seen = Environment.TickCount64;
             }
             _moderation.JudgeTitle(title, entry.Address);
