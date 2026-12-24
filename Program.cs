@@ -32,6 +32,8 @@ if (args is ["rendezvous", .. var rendezvous])
     return Rendezvous.Run(rendezvous);
 if (args is ["list", .. var list])
     return ServerList.Run(list);
+if (args is ["accounts", "votes", .. var votes])
+    return OpenKogama.Accounts.EventReport.Run(votes);
 if (args is ["accounts", .. var accounts])
     return OpenKogama.Accounts.AccountService.Run(accounts);
 if (args is ["client", "patch", .. var patch])
@@ -42,6 +44,7 @@ if (args is ["client", "fix", .. var fix])
 LogFile.Start("logs");
 AppDomain.CurrentDomain.UnhandledException += (_, crash) => Console.WriteLine($"error {(crash.ExceptionObject as Exception)?.Message}");
 AssetCache.Offline = args.Contains("--offline");
+AssetCache.Root = Tunnel.Option(args, "bundles") ?? AssetCache.Root;
 var serverInfo = ServerInfo.Load("server.json");
 if (serverInfo.Shared && serverInfo.Accounts != AccountMode.Offline)
     OpenKogama.Accounts.CentralKey.Start(serverInfo.AccountsUrl, "accounts.pub");

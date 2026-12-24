@@ -11,7 +11,9 @@ public sealed class AssetCache(string remoteRoot, string folder)
 
     public static bool Offline { get; set; }
 
-    public static string Folder(string set) => Path.Combine("bundles", set);
+    public static string Root { get; set; } = "bundles";
+
+    public static string Folder(string set) => Path.Combine(Root, set);
 
     public static AssetCache ForSet(string set, string remoteRoot)
     {
@@ -19,7 +21,7 @@ public sealed class AssetCache(string remoteRoot, string folder)
         string old = Path.Combine("cache", set switch { "2015" => "streaming", "3.x" => "streaming-3x", _ => $"streaming-{set}" });
         if (Directory.Exists(old) && !Directory.Exists(folder))
         {
-            Directory.CreateDirectory("bundles");
+            Directory.CreateDirectory(Root);
             Directory.Move(old, folder);
         }
         return new AssetCache(remoteRoot, folder);

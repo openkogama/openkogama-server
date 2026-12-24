@@ -45,6 +45,7 @@ public sealed partial class AccountService(AccountStore store, ECDsa key, Func<s
     public MapSubmissions? Maps { get; init; }
     public PluginHub? Plugins { get; set; }
     public EventEntries? Events { get; set; }
+    public EventBallot? Ballot { get; set; }
 
     public static int Run(string[] options)
     {
@@ -60,6 +61,7 @@ public sealed partial class AccountService(AccountStore store, ECDsa key, Func<s
         };
         service.Plugins = new PluginHub(store, new PluginStore(db), Tunnel.Option(options, "plugins") ?? "plugins", service.Allow);
         service.Events = new EventEntries(Tunnel.Option(options, "events") ?? "events", store, service.Allow);
+        service.Ballot = new EventBallot(service.Events, new EventDuels(db), store, service.Allow);
         foreach (string origin in (Tunnel.Option(options, "origins") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             service.Origins.Add(origin);
         service.Serve(port);
@@ -108,6 +110,11 @@ public sealed partial class AccountService(AccountStore store, ECDsa key, Func<s
         {
             if (Events is not null && EventEntries.Handles(path))
                 reply = await Events.ServeAsync(request, path, SourceOf(request));
+            else if (Ballot is not null && EventBallot.Handles(path))
+            {
+                if (await Ballot.ServeAsync(context, path, SourceOf(request)) is not Reply answer) return;
+                reply = answer;
+            }
             else if (request.HttpMethod == "POST" && path == "/maps/upload" && Maps is not null)
                 reply = await Maps.AcceptAsync(request, SourceOf(request));
             else if (Maps is not null && MapSubmissions.Queue(path))
@@ -366,6 +373,7 @@ public sealed partial class AccountService(AccountStore store, ECDsa key, Func<s
         }
         else if (!Passwords.Verify(Text(body, "password") ?? "", account.Password)) return Error(401, "wrong password");
         Plugins?.DeleteOwner(account.Id);
+        Ballot?.DeleteVoter(account.Id);
         store.Delete(account.Id, account.Email, EmailFor(account));
         lock (_handoffs)
             foreach (string code in _handoffs.Where(pair => pair.Value.Account.Id == account.Id).Select(pair => pair.Key).ToList())

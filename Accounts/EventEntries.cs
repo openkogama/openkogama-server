@@ -12,7 +12,9 @@ public sealed partial class EventEntries(string folder, AccountStore accounts, F
     const string FeedPath = "/event";
     const string EntryPath = "/event/entry";
     const string Feed = "event.json";
-    const string Info = "info.json";
+    internal const string Info = "info.json";
+    internal const string Picture = "picture.jpg";
+    const string Plugins = "plugins.zip";
     const string Bearer = "Bearer ";
     const long MaxMap = 50L * 1024 * 1024;
     const long MaxZip = 100L * 1024 * 1024;
@@ -25,8 +27,8 @@ public sealed partial class EventEntries(string folder, AccountStore accounts, F
     static readonly TimeSpan Hour = TimeSpan.FromHours(1);
     static readonly byte[] Zip = [0x50, 0x4B, 0x03, 0x04];
     static readonly byte[] Jpeg = [0xFF, 0xD8, 0xFF];
-    static readonly string[] Maps = ["map.kgmap", "map.kgm", "map.zip"];
-    static readonly string[] Parts = [.. Maps, "picture.jpg", "plugins.zip", Info];
+    internal static readonly string[] Maps = ["map.kgmap", "map.kgm", "map.zip"];
+    static readonly string[] Parts = [.. Maps, Picture, Plugins, Info];
     static readonly (string Key, int Max)[] Fields = [("name", 100), ("about", 1000), ("team", 100), ("built", 100), ("players", 20)];
 
     readonly object _sync = new();
@@ -43,7 +45,9 @@ public sealed partial class EventEntries(string folder, AccountStore accounts, F
         _ => Error(404, "not found"),
     };
 
-    JsonObject? Current()
+    internal string FolderOf(string id) => Path.Combine(folder, id);
+
+    internal JsonObject? Current()
     {
         string file = Path.Combine(folder, Feed);
         if (!File.Exists(file)) return null;
@@ -55,9 +59,7 @@ public sealed partial class EventEntries(string folder, AccountStore accounts, F
                 return null;
             }
             bool open = feed["open"] is not JsonValue value || !value.TryGetValue(out bool given) || given;
-            if (DateTime.TryParse(Text(feed, "ends"), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out DateTime ends)
-                && DateTime.UtcNow >= ends)
-                open = false;
+            if (Time(feed, "ends") is DateTime ends && DateTime.UtcNow >= ends) open = false;
             feed["open"] = open;
             return feed;
         }
@@ -78,7 +80,7 @@ public sealed partial class EventEntries(string folder, AccountStore accounts, F
         if (limit == 0) return Error(400, "bad request");
         if (request.ContentLength64 > limit) return Error(413, "this file is too big");
 
-        string entry = Path.Combine(folder, Text(feed, "id")!, account.Id.ToString(CultureInfo.InvariantCulture));
+        string entry = Path.Combine(FolderOf(Text(feed, "id")!), account.Id.ToString(CultureInfo.InvariantCulture));
         Directory.CreateDirectory(entry);
         if (new DriveInfo(Path.GetFullPath(entry)).AvailableFreeSpace < MinFree + Math.Max(0, request.ContentLength64))
             return Error(507, "there is no room for new maps right now, try again later");
@@ -113,8 +115,8 @@ public sealed partial class EventEntries(string folder, AccountStore accounts, F
             "map" when head.AsSpan().StartsWith(Zip) => "map.zip",
             "map" when size <= MaxMap && KgmapFile.Recognized(head) => "map.kgmap",
             "map" when size <= MaxMap && WorldSerializer.LooksLikeSnapshot(head) => "map.kgm",
-            "picture" when head.AsSpan().StartsWith(Jpeg) => "picture.jpg",
-            "plugins" when head.AsSpan().StartsWith(Zip) => "plugins.zip",
+            "picture" when head.AsSpan().StartsWith(Jpeg) => Picture,
+            "plugins" when head.AsSpan().StartsWith(Zip) => Plugins,
             "info" when WriteInfo(file, account) => Info,
             _ => null,
         };
@@ -161,9 +163,12 @@ public sealed partial class EventEntries(string folder, AccountStore accounts, F
         return cleaned.Length > max ? cleaned[..max] : cleaned;
     }
 
-    static string? Text(JsonObject body, string key) => body[key] is JsonValue value && value.TryGetValue(out string? text) ? text : null;
+    internal static DateTime? Time(JsonObject body, string key) =>
+        DateTime.TryParse(Text(body, key), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out DateTime time) ? time : null;
 
-    static string? TokenOf(HttpListenerRequest request) =>
+    internal static string? Text(JsonObject body, string key) => body[key] is JsonValue value && value.TryGetValue(out string? text) ? text : null;
+
+    internal static string? TokenOf(HttpListenerRequest request) =>
         request.Headers["Authorization"] is string header && header.StartsWith(Bearer, StringComparison.Ordinal) ? header[Bearer.Length..] : null;
 
     static Reply Error(int status, string message) => new(status, new JsonObject { ["error"] = message });

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
@@ -82,6 +83,7 @@ public sealed class AccountStore
     public Account? Find(string login) => One($"SELECT {Columns} FROM accounts WHERE name = $v OR email = $v", login);
     public Account? ByName(string name) => One($"SELECT {Columns} FROM accounts WHERE name = $v", name);
     public Account? ByEmail(string email) => One($"SELECT {Columns} FROM accounts WHERE email = $v", email);
+    public Account? ById(long id) => One($"SELECT {Columns} FROM accounts WHERE id = $v", id.ToString(CultureInfo.InvariantCulture));
     public Account? ByGoogle(string subject) => One($"SELECT {Columns} FROM accounts WHERE google = $v", subject);
 
     public long Add(string name, string? email, string? password, bool verified, string? google)
@@ -93,6 +95,13 @@ public sealed class AccountStore
             """, ("$name", name), ("$email", (object?)email ?? DBNull.Value), ("$password", (object?)password ?? DBNull.Value),
             ("$verified", verified ? 1 : 0), ("$google", (object?)google ?? DBNull.Value), ("$created", Now()));
         return (long)command.ExecuteScalar()!;
+    }
+
+    public DateTime CreatedAt(long id)
+    {
+        using SqliteConnection connection = Open();
+        using SqliteCommand command = Command(connection, "SELECT created FROM accounts WHERE id = $id", ("$id", id));
+        return DateTimeOffset.FromUnixTimeSeconds(command.ExecuteScalar() as long? ?? 0).UtcDateTime;
     }
 
     public void MarkVerified(long id) => Execute("UPDATE accounts SET verified = 1 WHERE id = $id", ("$id", id));
