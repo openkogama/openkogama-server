@@ -1,4 +1,5 @@
 using System.Numerics;
+using OpenKogama.Feed;
 using OpenKogama.World;
 
 namespace OpenKogama.Physics;
@@ -156,7 +157,8 @@ sealed class CollisionWorld
             : new Vector3(obj.Scale[0], obj.Scale[1], obj.Scale[2]);
         var rotation = new Quaternion(obj.Rotation[0], obj.Rotation[1], obj.Rotation[2], obj.Rotation[3]);
         rotation = rotation.LengthSquared() > 0f ? Quaternion.Normalize(rotation) : Quaternion.Identity;
-        return Matrix4x4.CreateScale(scale) * Matrix4x4.CreateFromQuaternion(rotation) * Matrix4x4.CreateTranslation(obj.Position[0], obj.Position[1], obj.Position[2]);
+        Vector3 position = new Vector3(obj.Position[0], obj.Position[1], obj.Position[2]) + FeedThings.Raised(obj, world);
+        return Matrix4x4.CreateScale(scale) * Matrix4x4.CreateFromQuaternion(rotation) * Matrix4x4.CreateTranslation(position);
     }
 
     public VoxelHit? Cast(Vector3 origin, Vector3 direction, Vector3 radius, float distance, IReadOnlySet<int>? skip = null)

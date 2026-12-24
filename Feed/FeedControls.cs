@@ -161,9 +161,11 @@ sealed partial class FeedControls(Func<OperationCode, (ParameterKey Key, object 
 
     void Blast(Vector3 at, float radius, float damage, float impulse, KilledBy by)
     {
-        if (self.Pose is not { } pose || Weapons.SurfaceDistance(at, pose.Feet, 1f) is var distance && !(distance < radius)) return;
+        if (self.Pose is not { } pose) return;
+        Vector3 feet = pose.Feet + session.SeatOf(me.PlayAvatar);
+        if (Weapons.SurfaceDistance(at, feet, 1f) is var distance && !(distance < radius)) return;
         float share = 1f - distance / radius;
-        Hit(me.Actor, new Interaction(InteractionType.ProximityDamageAndImpulse, damage * share, UnityMath.Normalized(pose.Feet - at) * share * impulse, by));
+        Hit(me.Actor, new Interaction(InteractionType.ProximityDamageAndImpulse, damage * share, UnityMath.Normalized(feet - at) * share * impulse, by));
     }
 
     public void Bumped(Foes.Touch touch)

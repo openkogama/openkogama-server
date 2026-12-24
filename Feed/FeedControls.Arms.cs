@@ -29,7 +29,7 @@ sealed partial class FeedControls
         if (arm.Charge > 0f && !arm.Early && charged < 1f) return;
         _readyAt = Math.Max(_readyAt, now - EarlyMs) + (long)((arm.Weapon.Interval + (arm.Early ? 0f : arm.Charge)) * 1000f);
         direction = Vector3.Normalize(direction);
-        Vector3 eye = pose.Feet + Vector3.UnitY * EyeHeight;
+        Vector3 eye = pose.Feet + session.SeatOf(me.PlayAvatar) + Vector3.UnitY * EyeHeight;
         if (Vector3.Distance(from, eye) < EyeReach) eye = from;
         int late = Math.Clamp(me.Peer.ServerTime - seen, 0, Session.MaxLateMs);
 

@@ -1,4 +1,5 @@
 using System.Numerics;
+using OpenKogama.Feed;
 using OpenKogama.Handlers.Operations;
 using OpenKogama.Kogama;
 using OpenKogama.Photon;
@@ -149,13 +150,15 @@ public sealed partial class Session
     {
         var bodies = new List<BodyTarget>();
         foreach (Player player in Players)
-            if (Targetable(player) && player.LastPosition is float[] feet)
-                bodies.Add(new BodyTarget(player.Actor, ToVector(feet), player.Team, 1f));
-        lock (_npcs)
-            foreach (Npc npc in _npcs)
-                if (npc.Alive) bodies.Add(new BodyTarget(npc.Actor, ToVector(npc.Position), npc.Team, npc.Size));
+            if (Targetable(player) && player.LastPosition is float[] at)
+                bodies.Add(new BodyTarget(player.Actor, ToVector(at) + SeatOf(player.PlayAvatar), player.Team, 1f));
+        foreach (Npc npc in Npcs)
+            if (npc.Alive) bodies.Add(new BodyTarget(npc.Actor, ToVector(npc.Position) + SeatOf(npc.AvatarId), npc.Team, npc.Size));
         return bodies;
     }
+
+    internal Vector3 SeatOf(int avatarId) =>
+        World.Find(avatarId) is { } avatar && VehicleOf(avatar.ParentId) is { } vehicle ? FeedDrive.Of(vehicle).Seat : default;
 
     bool Targetable(Player player) =>
         player.InWorld && player.ActiveSpawnRole == player.PlayAvatar
