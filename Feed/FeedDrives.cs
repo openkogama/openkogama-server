@@ -21,14 +21,15 @@ sealed record FeedDrive(FeedMotion Motion)
 
     static readonly FeedDrive Hovering = new(FeedMotion.Driven)
     {
-        Seat = new Vector3(0f, -0.45f, 0f),
+        Hull = 0.4f, Seat = new Vector3(0f, -0.05f, 0f),
         Radius = 1.3f, Half = 1f, Middle = 0.3f, Pull = 15000f / Mass, PullBack = 15000f / Mass, Turn = 3.4f, Follow = 1.25f,
         Along = 2f / Mass, Across = 20f / Mass, Rub = 10f, Weight = 1.3f, Light = 0.2f, Hop = 4f, Held = 0.6f, Regain = 0.6f,
     };
 
     static readonly FeedDrive Small = new(FeedMotion.Flown)
     {
-        Radius = 0.45f, Half = 0.95f, Middle = 0.95f, Pull = 12f, PullBack = 8f, Gather = 10f, Thin = AirFriction, Rub = AirFriction / ImpulseStep,
+        Hull = 0.7f, Seat = new Vector3(0f, -0.95f, 0f),
+        Radius = 0.45f, Half = 0.95f, Pull = 12f, PullBack = 8f, Gather = 10f, Thin = AirFriction, Rub = AirFriction / ImpulseStep,
         Weight = 0.3f, Light = 0.3f, Held = 6f, Regain = 2f, Lift = 900f * ImpulseStep, LiftTop = AirTop, Breaks = true,
     };
 
@@ -36,11 +37,12 @@ sealed record FeedDrive(FeedMotion Motion)
 
     static readonly FeedDrive Rolling = new(FeedMotion.Rolled)
     {
-        Seat = new Vector3(0f, -0.95f, 0f),
+        Hull = 0.3f, Seat = new Vector3(0f, -0.65f, 0f),
         Radius = 1.5f, Half = 1.5f, Middle = 0.5f, Pull = 38.8f, PullBack = 10f, Gather = 48f, Turn = 1.4f, Follow = 1.05f, Thin = 1f,
         Weight = 1.5f, Hop = LeapSpeed, Held = 3f / LeapSpeed, Bounce = 0.6f,
     };
 
+    public float Hull { get; init; }
     public Vector3 Seat { get; init; }
     public float Radius { get; init; }
     public float Half { get; init; }

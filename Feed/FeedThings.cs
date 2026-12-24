@@ -218,7 +218,8 @@ static class FeedThings
         if (FeedMovers.Start(obj, world) is (Vector3 start, Quaternion facing)) return (start, facing, scale);
         var turn = new Quaternion(obj.Rotation[0], obj.Rotation[1], obj.Rotation[2], obj.Rotation[3]);
         turn = turn.LengthSquared() > 0f ? Quaternion.Normalize(turn) : Quaternion.Identity;
-        return (ToVector(obj.Position), obj.Type == Fan ? Tipped(turn, Number(obj.Data, "windPitch", 0f)) : turn, scale);
+        Vector3 raised = IsModel(obj) && world.Find(obj.ParentId) is { } holder && Vehicles.ContainsKey(holder.Type) ? new Vector3(0f, FeedDrive.Of(holder).Hull, 0f) : default;
+        return (ToVector(obj.Position) + raised, obj.Type == Fan ? Tipped(turn, Number(obj.Data, "windPitch", 0f)) : turn, scale);
     }
 
     public static Quaternion Untipped(WorldObjectType type, Quaternion turn)
