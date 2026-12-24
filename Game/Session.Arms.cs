@@ -53,15 +53,17 @@ public sealed partial class Session
 
     public void Fire(WeaponSpec weapon, Player shooter, Vector3 eye, Vector3 direction, int lateMs, Action<ProjectileHit> landed)
     {
+        HashSet<int>? carrying = Carrying(shooter.PlayAvatar);
         lock (_projectiles)
             foreach (Vector3 pellet in Weapons.Directions(weapon, direction))
-                _projectiles.Add(new Projectile(weapon, shooter.Actor, shooter.Team, eye, pellet) { LateMs = lateMs, Landed = landed });
+                _projectiles.Add(new Projectile(weapon, shooter.Actor, shooter.Team, eye, pellet) { LateMs = lateMs, Landed = landed, Skip = carrying });
     }
 
     public List<BodyTarget> Swing(WeaponSpec weapon, Player shooter, Vector3 eye, Vector3 direction, int lateMs)
     {
         long now = NpcClock();
         CollisionWorld collision = Collision(now);
+        HashSet<int>? carrying = Carrying(shooter.PlayAvatar);
         Vector3 push = Vector3.Normalize(new Vector3(direction.X, 0.02f, direction.Z));
         var struck = new List<BodyTarget>();
         foreach (BodyTarget body in Seen(lateMs, Aimed(), now))
@@ -69,7 +71,7 @@ public sealed partial class Session
             if (body.Actor == shooter.Actor || SameSide(shooter.Team, body.Team) || Weapons.Gap(eye, body) > weapon.Range) continue;
             Vector3 way = Weapons.Middle(body) - eye;
             float length = way.Length();
-            if (length > 1e-3f && (Vector3.Dot(way / length, direction) < SwingTurn || collision.Cast(eye, way / length, new Vector3(0.01f), length) is not null)) continue;
+            if (length > 1e-3f && (Vector3.Dot(way / length, direction) < SwingTurn || collision.Cast(eye, way / length, new Vector3(0.01f), length, carrying) is not null)) continue;
             struck.Add(body);
             Deliver(body, shooter.Actor, new Interaction(weapon.Hit, weapon.Damage, push * weapon.Impulse, weapon.KilledBy), now);
         }
@@ -79,7 +81,7 @@ public sealed partial class Session
     public List<BodyTarget> Push(WeaponSpec weapon, float power, Player shooter, Vector3 eye, Vector3 direction, int lateMs)
     {
         long now = NpcClock();
-        float reach = Collision(now).Cast(eye, direction, new Vector3(0.01f), weapon.Range)?.Distance ?? weapon.Range;
+        float reach = Collision(now).Cast(eye, direction, new Vector3(0.01f), weapon.Range, Carrying(shooter.PlayAvatar))?.Distance ?? weapon.Range;
         Vector3 push = Vector3.Normalize(direction + Vector3.UnitY * PushLift) * weapon.Impulse * power;
         var struck = new List<BodyTarget>();
         foreach (BodyTarget body in Seen(lateMs, Aimed(), now))
@@ -98,7 +100,7 @@ public sealed partial class Session
     {
         long now = NpcClock();
         float reach = weapon.Range;
-        VoxelHit? wall = Collision(now).Cast(eye, direction, new Vector3(0.01f), reach);
+        VoxelHit? wall = Collision(now).Cast(eye, direction, new Vector3(0.01f), reach, Carrying(shooter.PlayAvatar));
         if (wall is VoxelHit stopped) reach = stopped.Distance;
         BodyTarget? target = null;
         foreach (BodyTarget body in Seen(lateMs, Aimed(), now))

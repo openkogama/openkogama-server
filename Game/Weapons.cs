@@ -24,6 +24,7 @@ public sealed class Projectile(WeaponSpec weapon, int shooter, Team? team, Vecto
     public float Traveled { get; set; }
     public int LateMs { get; init; }
     public Action<ProjectileHit>? Landed { get; init; }
+    public IReadOnlySet<int>? Skip { get; init; }
 }
 
 public readonly record struct ProjectileHit(Vector3 Point, BodyTarget? Body, bool Expired)
@@ -98,7 +99,7 @@ public static class Weapons
         float nearest = step;
         BodyTarget? struck = null;
         VoxelHit? stopped = null;
-        if (world.Cast(from, projectile.Direction, BulletRadius, step) is VoxelHit wall && wall.Distance < nearest)
+        if (world.Cast(from, projectile.Direction, BulletRadius, step, projectile.Skip) is VoxelHit wall && wall.Distance < nearest)
         {
             nearest = wall.Distance;
             stopped = wall;

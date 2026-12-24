@@ -261,7 +261,8 @@ public sealed class Foes(Session session)
             float length = way.Length();
             if (length < 1e-3f) continue;
             collision ??= session.Collision(now);
-            if (collision.Cast(foe.Position, way / length, new Vector3(0.01f), length) is not null) continue;
+            HashSet<int>? carrying = session.Carrying(session.Players.FirstOrDefault(player => player.Actor == body.Actor)?.PlayAvatar ?? -1);
+            if (collision.Cast(foe.Position, way / length, new Vector3(0.01f), length, carrying) is not null) continue;
             foe.Mood = FoeMood.Angry;
             foe.Facing = way / length;
             rays.Add(new Ray(foe.Id, body.Actor, foe.Ice));

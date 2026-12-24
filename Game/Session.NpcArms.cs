@@ -160,6 +160,9 @@ public sealed partial class Session
     internal Vector3 SeatOf(int avatarId) =>
         World.Find(avatarId) is { } avatar && VehicleOf(avatar.ParentId) is { } vehicle ? FeedDrive.Of(vehicle).Seat : default;
 
+    internal HashSet<int>? Carrying(int avatarId) =>
+        World.Find(avatarId) is { } avatar && VehicleOf(avatar.ParentId) is { } vehicle ? [.. World.Subtree(vehicle.Id).Select(obj => obj.Id)] : null;
+
     bool Targetable(Player player) =>
         player.InWorld && player.ActiveSpawnRole == player.PlayAvatar
         && World.Find(player.PlayAvatar) is { } avatar
