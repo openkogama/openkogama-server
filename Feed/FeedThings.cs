@@ -439,6 +439,7 @@ static class FeedThings
     {
         float value => value,
         int value => value,
+        byte value => value,
         _ => fallback,
     };
 
