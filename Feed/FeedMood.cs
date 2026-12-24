@@ -11,13 +11,13 @@ sealed record FeedMood
     public float HazeFrom { get; init; } = 90f;
     public float HazeTo { get; init; } = 700f;
     public float Hours { get; init; } = NoonHours;
-    public float Sun { get; init; } = 1f;
-    public float Shade { get; init; } = 1f;
+    public float Sun { get; init; } = 0.75f;
+    public float Shade { get; init; } = 1.1f;
     public float Inside { get; init; } = 0.7f;
     public uint Light { get; init; } = 0xFFFFFF;
-    public float Clouds { get; init; } = 0.42f;
+    public float Clouds { get; init; } = 0.32f;
     public float Colours { get; init; } = 1f;
-    public float Contrast { get; init; }
+    public float Contrast { get; init; } = -0.2f;
     public float Seen { get; init; } = 0.3f;
     public float Haze { get; init; } = 0.75f;
     public float Day { get; init; }
