@@ -295,7 +295,16 @@ public sealed class SessionHost(PhotonServer server, bool mixedClients)
 
         var own = avatars.SelectMany(avatarId => session.World.Subtree(avatarId)).Select(obj => obj.Id).ToHashSet();
         if (gone.BuildAvatarId >= 0) own.UnionWith(session.World.Subtree(gone.BuildAvatarId).Select(obj => obj.Id));
-        foreach (WorldObject obj in session.World.ToSnapshot().Objects)
+        IReadOnlyList<WorldObject> objects = session.World.ToSnapshot().Objects;
+        var vehicles = new List<int>();
+        foreach (WorldObject obj in objects.Where(obj => obj.Transient && obj.Owner == gone.Actor && Vehicles.Types.Contains(obj.Type)))
+        {
+            List<WorldObject> parts = session.World.Subtree(obj.Id);
+            if (parts.Any(part => part.Type == WorldObjectType.Avatar)) continue;
+            vehicles.Add(obj.Id);
+            own.UnionWith(parts.Select(part => part.Id));
+        }
+        foreach (WorldObject obj in objects)
         {
             if (obj.Owner != gone.Actor || own.Contains(obj.Id)) continue;
 
@@ -315,6 +324,13 @@ public sealed class SessionHost(PhotonServer server, bool mixedClients)
             if (other != gone)
                 foreach (EventData evt in events)
                     other.Peer.Send(evt);
+
+        foreach (int vehicle in vehicles)
+        {
+            List<(int Id, bool ObjectLink)> links = session.World.LinksAround(vehicle);
+            UnregisterWorldObject.Broadcast(session, vehicle, session.World.RemoveTree(vehicle), gone.Peer, links);
+        }
+        if (vehicles.Count > 0) session.Logic.Evaluate();
 
         if (events.Count > 0)
             Console.WriteLine($"actor {gone.Actor}: released {events.Count} objects");
