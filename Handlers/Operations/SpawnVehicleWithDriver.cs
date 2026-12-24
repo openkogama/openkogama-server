@@ -11,6 +11,7 @@ public sealed class SpawnVehicleWithDriver(PhotonServer server, Session session)
     const byte Driver = 0;
     const byte Spawner = 1;
     const byte Vehicle = 3;
+    const int UsualIntervalMs = 10_000;
 
     public byte Code => (byte)OperationCode.SpawnVehicleWithDriver;
 
@@ -58,6 +59,7 @@ public sealed class SpawnVehicleWithDriver(PhotonServer server, Session session)
         });
         session.World.Modify(driverId, obj => obj.SetRuntime("seat", PackedType.Int32, (int)seat));
         session.World.Modify(spawnerId, obj => obj.SetRuntime("UseTime", PackedType.Int32, now));
+        session.MarkPickupTaken(spawnerId, session.NpcClock() + (Find(spawner.Data, "RespawnInterval") as int? ?? UsualIntervalMs));
 
         PhotonDictionary spawned = PhotonDictionary.Untyped();
         spawned.Add(Driver, driverId);

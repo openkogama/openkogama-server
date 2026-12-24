@@ -252,7 +252,7 @@ sealed partial class FeedControls
             else
             {
                 turn = FeedThings.Untipped(obj.Type, turn);
-                if (whole.Id != id) (at, turn) = Carried(whole, obj, at, turn);
+                if (whole.Id != id) (at, turn) = Carried(whole, obj, at - FeedThings.Raised(obj, session.World), turn);
                 Settle(clone, at, turn);
                 List<WorldObject> copies = session.World.Subtree(clone);
                 foreach (WorldObject model in copies.Where(each => each.Type == WorldObjectType.CubeModel))

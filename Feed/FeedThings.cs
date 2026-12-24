@@ -197,6 +197,8 @@ static class FeedThings
         Spawns.TryGetValue(spawn.Type, out byte team) ? (Team)(team - 1)
         : spawn.Type == WorldObjectType.AvatarSpawnRoleCreator && Value(spawn.Data, "team") is int side && Enum.IsDefined((Team)side) ? (Team)side : null;
 
+    public static bool IsStand(WorldObject obj) => obj.Type == WorldObjectType.WorldObjectSpawnerVehicle;
+
     public static bool IsCoin(WorldObject obj) => obj.Type is Coin or CoinChest;
 
     public static bool TakenOnce(WorldObject obj) => IsCoin(obj) || obj.Type is WorldObjectType.GamePoint or WorldObjectType.GamePointChest;
@@ -218,9 +220,11 @@ static class FeedThings
         if (FeedMovers.Start(obj, world) is (Vector3 start, Quaternion facing)) return (start, facing, scale);
         var turn = new Quaternion(obj.Rotation[0], obj.Rotation[1], obj.Rotation[2], obj.Rotation[3]);
         turn = turn.LengthSquared() > 0f ? Quaternion.Normalize(turn) : Quaternion.Identity;
-        Vector3 raised = IsModel(obj) && world.Find(obj.ParentId) is { } holder && Vehicles.ContainsKey(holder.Type) ? new Vector3(0f, FeedDrive.Of(holder).Hull, 0f) : default;
-        return (ToVector(obj.Position) + raised, obj.Type == Fan ? Tipped(turn, Number(obj.Data, "windPitch", 0f)) : turn, scale);
+        return (ToVector(obj.Position) + Raised(obj, world), obj.Type == Fan ? Tipped(turn, Number(obj.Data, "windPitch", 0f)) : turn, scale);
     }
+
+    public static Vector3 Raised(WorldObject obj, GameWorld world) =>
+        IsModel(obj) && world.Find(obj.ParentId) is { } holder && Vehicles.ContainsKey(holder.Type) ? new Vector3(0f, FeedDrive.Of(holder).Hull, 0f) : default;
 
     public static Quaternion Untipped(WorldObjectType type, Quaternion turn)
     {
@@ -390,7 +394,7 @@ static class FeedThings
                 Add(FeedTrait.Use, writer => writer.Text("lever"));
                 break;
 
-            case WorldObjectType.WorldObjectSpawnerVehicle or WorldObjectType.WorldObjectSpawnerVehicleEnergy:
+            case WorldObjectType.WorldObjectSpawnerVehicle when ready:
                 Add(FeedTrait.Use, writer => writer.Text("vehicle"));
                 break;
 

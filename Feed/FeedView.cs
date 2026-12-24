@@ -120,6 +120,7 @@ sealed partial class FeedView(Session session, Player me, FeedSelf self, Action<
 
             case EventCode.SpawnVehicleWithDriver:
                 Seated(data, SpawnedVehicle);
+                Vacated(data);
                 break;
 
             case EventCode.AttachWorldObjectToSeat:

@@ -97,7 +97,7 @@ sealed partial class FeedControls
             Alight();
             return;
         }
-        if (Vehicles.Types.Contains(obj.Type) && session.World.Find(obj.ParentId) is { } holder && Vehicles.Spawners.Contains(holder.Type)) obj = holder;
+        if (Vehicles.Types.Contains(obj.Type) && session.World.Find(obj.ParentId) is { } holder && FeedThings.IsStand(holder)) obj = holder;
         if (Barred(obj)) return;
         switch (obj.Type)
         {
@@ -117,11 +117,11 @@ sealed partial class FeedControls
                 Become(id);
                 break;
 
-            case WorldObjectType type when Vehicle is null && Vehicles.Spawners.Contains(type):
+            case WorldObjectType.WorldObjectSpawnerVehicle when Vehicle is null && session.PickupReady(obj.Id):
                 Board(OperationCode.SpawnVehicleWithDriver, Spawner, obj.Id);
                 break;
 
-            case WorldObjectType type when Vehicle is null && Vehicles.Types.Contains(type):
+            case WorldObjectType type when Vehicle is null && Vehicles.Types.Contains(type) && !Taken(obj.Id):
                 Board(OperationCode.AttachWorldObjectToSeat, Seated, obj.Id);
                 break;
         }

@@ -12,18 +12,21 @@ sealed partial class FeedView
     const int LongestGlideMs = 60_000;
     const int SwingMs = 60;
     const byte Driver = 0;
+    const byte Stand = 1;
     const byte SpawnedVehicle = 3;
     const byte SeatedVehicle = 4;
     const string Explosion = "explosion";
     const float ExplosiveRadius = 10f;
     const byte ExplosiveBlast = 3;
     const float UsualFade = 0.9f;
+    const float EmptyFade = 0.6f;
 
     readonly Dictionary<int, FeedThing> _things = [];
     readonly Dictionary<int, int> _stamps = [];
     readonly Dictionary<int, int> _seats = [];
     readonly HashSet<int> _models = [];
     readonly HashSet<int> _taken = [];
+    readonly HashSet<int> _empty = [];
     HashSet<int> _unpowered = [];
     Dictionary<int, List<int>> _hiders = [];
     Dictionary<int, List<int>> _faders = [];
@@ -39,6 +42,7 @@ sealed partial class FeedView
             if (FeedThings.IsPlayer(obj) || players.Contains(obj.ParentId)) players.Add(obj.Id);
             else if (FeedThings.Shown(obj)) shown.Add(obj);
             if (FeedThings.PickupOf(obj) is not null && !session.PickupReady(obj.Id)) _taken.Add(obj.Id);
+            if (FeedThings.IsStand(obj) && !session.PickupReady(obj.Id)) _empty.Add(obj.Id);
             if (FeedThings.IsPlayer(obj) && obj.Owner is int actor && session.World.Find(obj.ParentId) is { } parent && Vehicles.Types.Contains(parent.Type)) _seats[parent.Id] = actor;
         }
 
@@ -105,14 +109,15 @@ sealed partial class FeedView
     {
         bool hidden = session.Play && (_hiders.TryGetValue(obj.Id, out List<int>? hiders) && hiders.All(_unpowered.Contains) || OfClass(obj));
         Foe? foe = session.Foes.Find(obj.Id) ?? (FeedThings.IsModel(obj) ? session.Foes.Find(obj.ParentId) : null);
-        FeedThing thing = FeedThings.Of(obj, session.World, session.Play && _unpowered.Contains(obj.Id), hidden, !_taken.Contains(obj.Id), _seats.GetValueOrDefault(obj.Id), me.Level, foe, !session.Play);
+        bool ready = !_taken.Contains(obj.Id) && !_empty.Contains(obj.Id);
+        FeedThing thing = FeedThings.Of(obj, session.World, session.Play && _unpowered.Contains(obj.Id), hidden, ready, _seats.GetValueOrDefault(obj.Id), me.Level, foe, !session.Play);
         if (obj.Type == WorldObjectType.CountingCube)
         {
             using var writer = new FeedWriter();
             writer.Write(session.Logic.Count(obj));
             thing.Traits.Add((FeedTrait.Count, writer.ToArray()));
         }
-        if (Faded(obj.Id) is > 0f and var faded)
+        if (Faded(obj) is > 0f and var faded)
         {
             using var writer = new FeedWriter();
             writer.Write(faded);
@@ -127,11 +132,39 @@ sealed partial class FeedView
             ? thing with { Position = known.Position, Turn = known.Turn } : thing;
     }
 
-    float Faded(int id)
+    float Faded(WorldObject obj)
     {
-        if (Building || !_faders.TryGetValue(id, out List<int>? faders) || faders.Find(fader => !_unpowered.Contains(fader)) is not (not 0 and var fader)) return 0f;
-        float solid = session.World.Find(fader) is { } obj ? FeedThings.Number(obj.Data, "alpha", UsualFade) : 0f;
+        if (Building) return 0f;
+        if (OfEmpty(obj)) return EmptyFade;
+        if (!_faders.TryGetValue(obj.Id, out List<int>? faders) || faders.Find(fader => !_unpowered.Contains(fader)) is not (not 0 and var fader)) return 0f;
+        float solid = session.World.Find(fader) is { } by ? FeedThings.Number(by.Data, "alpha", UsualFade) : 0f;
         return solid > 0f ? Math.Clamp(1f - solid, 0f, 1f) : 0f;
+    }
+
+    bool OfEmpty(WorldObject obj)
+    {
+        for (WorldObject? at = _empty.Count > 0 ? session.World.Find(obj.ParentId) : null; at is not null; at = session.World.Find(at.ParentId))
+            if (_empty.Contains(at.Id)) return true;
+        return false;
+    }
+
+    void Vacated(EventData data)
+    {
+        if (Table(data, ParameterKey.WorldObjectIDs).GetValueOrDefault(Stand) is int stand && !session.PickupReady(stand) && _empty.Add(stand)) Restand(stand);
+    }
+
+    public void Restock()
+    {
+        foreach (int stand in _empty.Where(session.PickupReady).ToList())
+        {
+            _empty.Remove(stand);
+            Restand(stand);
+        }
+    }
+
+    void Restand(int stand)
+    {
+        foreach (WorldObject part in session.World.Subtree(stand)) Refresh(part);
     }
 
     public void Swung(List<int> doors)
@@ -191,6 +224,7 @@ sealed partial class FeedView
         bool jump = data[(byte)ParameterKey.TransformPackageType] is (byte)TransformPackage.Teleport;
         int glide = jump || !_stamps.TryGetValue(id, out int last) ? 0 : Math.Clamp(stamp - last, 0, LongestGlideMs);
         _stamps[id] = stamp;
+        if (session.World.Find(id) is { } moved) position += FeedThings.Raised(moved, session.World);
         thing = thing with { Position = position, Turn = Exact(id, data) ?? thing.Turn };
         _things[id] = thing;
         Move(id, thing, glide);

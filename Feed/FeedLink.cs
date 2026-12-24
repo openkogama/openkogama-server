@@ -107,6 +107,7 @@ public sealed class FeedLink : IMessageTranslator
             blasts = view.Power(unpowered);
             view.Foes(rays, fell);
             view.Swung(doors);
+            view.Restock();
         });
         foreach (Vector3 blast in blasts) _controls?.Blast(blast);
         foreach (Vector3 burst in fell) _controls?.Burst(burst);
