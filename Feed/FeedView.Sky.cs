@@ -63,14 +63,15 @@ sealed partial class FeedView
         float[] tint = settings.GetValueOrDefault("sunTint") as float[] is { Length: >= 3 } told ? told : UsualTint;
         float[] light = [.. UsualTint.Select((usual, channel) => tint[channel] / usual)];
         float brightest = MathF.Max(light.Max(), 0.01f);
-        return Written(settings.GetValueOrDefault(ThemeKeys.DayNightCycle) is true ? SkyKind.Passing : SkyKind.Still, Hazy(new FeedMood(), look.Fog) with
+        FeedMood day = Hazy(new FeedMood(), look.Fog);
+        return Written(settings.GetValueOrDefault(ThemeKeys.DayNightCycle) is true ? SkyKind.Passing : SkyKind.Still, day with
         {
             Top = Shown(look.Top),
             Horizon = Shown(look.Bottom),
             Hours = look.Hours,
             Light = FeedThings.Rgb(light.Select(channel => 1f - TintShare * (1f - channel / brightest)).ToArray()) ?? 0xFFFFFF,
-            Sun = Math.Clamp(MathF.Sqrt(Value("sunLightIntensity", UsualIntensity) / UsualIntensity), 0.4f, 1.6f),
-            Shade = Math.Clamp(1f + 0.8f * (UsualContrast - Value("sunLightContrast", UsualContrast)), 0.5f, 1.5f),
+            Sun = day.Sun * Math.Clamp(MathF.Sqrt(Value("sunLightIntensity", UsualIntensity) / UsualIntensity), 0.4f, 1.6f),
+            Shade = day.Shade * Math.Clamp(1f + 0.8f * (UsualContrast - Value("sunLightContrast", UsualContrast)), 0.5f, 1.5f),
         }, theme?.Name.ToLowerInvariant() ?? "");
     }
 

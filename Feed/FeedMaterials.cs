@@ -111,6 +111,10 @@ static class FeedMaterials
         ("lips", 0xA86258, "brown"),
         ("lips.dark", 0x683832, "brown.dark"),
         ("cloth.navy", 0x2E3D59, "ice.black"),
+        ("cloth.brown", 0x543824, "wood.dark"),
+        ("cloth.tan", 0x966A3E, "wood"),
+        ("hair.red", 0x8C2820, "red"),
+        ("hair.pink", 0xC45484, "pink"),
     ];
 
     static readonly Lazy<byte[]> Table = new(Write);
