@@ -212,7 +212,8 @@ public static partial class PluginHost
         return null;
     }
 
-    public static string? Chat(Session session, Player player, string text) => Server.OnChat(PlayerOf(session, player), text);
+    public static string? Chat(Session session, Player player, string text, ChatKind kind = ChatKind.Everyone) =>
+        Server.OnChat(PlayerOf(session, player), text, (ChatChannel)(int)kind);
 
     static string PluginList()
     {
@@ -296,6 +297,13 @@ public static partial class PluginHost
 
     public static void SwitchedItem(Session session, Player player, int type) => Server.OnSwitchedItem(PlayerOf(session, player), ItemOf(type));
 
+    public static bool PickingUp(Session session, Player player, WorldObject pickup, int? type)
+    {
+        var attempt = new PickupAttempt(PlayerOf(session, player), new PluginObject(pickup), type is int known ? ItemOf(known) : AvatarItem.Unknown);
+        Server.OnPickupAttempted(attempt);
+        return !attempt.Cancel;
+    }
+
     public static void PickedUp(Session session, Player player, int? type) =>
         Server.OnPickedUp(PlayerOf(session, player), type is int known ? ItemOf(known) : AvatarItem.Unknown);
 
@@ -351,12 +359,12 @@ public static partial class PluginHost
     public static void LinkRemoved(Session session, Link link, bool objectLink, Player? by) =>
         Server.OnLinkRemoved(WorldOf(session), new WorldLink(link.Id, link.From, link.To, objectLink), by is null ? null : PlayerOf(session, by));
 
-    public static bool Chat(Session session, Player player, Dictionary<object, object?> data)
+    public static bool Chat(Session session, Player player, Dictionary<object, object?> data, ChatKind kind = ChatKind.Everyone)
     {
         object? key = data.Keys.FirstOrDefault(key => Convert.ToInt32(key) == ChatText);
         if (key is null || data[key] is not string text) return true;
 
-        if (Chat(session, player, text) is not { } result) return false;
+        if (Chat(session, player, text, kind) is not { } result) return false;
         data[key] = result;
         return true;
     }
@@ -388,6 +396,7 @@ public static partial class PluginHost
         public event Action<IPlayer, AvatarAnimation>? PlayerAnimated;
         public event Action<IPlayer, AvatarItem>? PlayerSwitchedItem;
         public event Action<IPlayer, AvatarItem>? PlayerPickedUp;
+        public event Action<PickupAttempt>? PickupAttempted;
         public event Action<IPlayer, IWorldObject, bool>? PlayerTriggered;
         public event Action<CubeChanges>? CubesChanged;
         public event Action<IWorld, IWorldObject, IPlayer?>? ObjectMoved;
@@ -498,11 +507,11 @@ public static partial class PluginHost
             }
         }
 
-        public string? OnChat(IPlayer player, string text)
+        public string? OnChat(IPlayer player, string text, ChatChannel channel = ChatChannel.Everyone)
         {
             if ((text.StartsWith('/') || text.StartsWith('!')) && PluginHost.RunCommand(player, text)) return null;
 
-            var message = new ChatMessage(player, text);
+            var message = new ChatMessage(player, text, channel);
             Raise(Chat, message);
             return message.Cancel ? null : message.Text;
         }
@@ -675,6 +684,12 @@ public static partial class PluginHost
         {
             foreach (Action<IPlayer, AvatarItem> handler in Handlers(PlayerSwitchedItem))
                 Guard(() => handler(player, item));
+        }
+
+        public void OnPickupAttempted(PickupAttempt attempt)
+        {
+            foreach (Action<PickupAttempt> handler in Handlers(PickupAttempted))
+                Guard(() => handler(attempt));
         }
 
         public void OnPickedUp(IPlayer player, AvatarItem item)

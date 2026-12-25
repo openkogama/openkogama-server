@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Numerics;
 using OpenKogama.Feed;
 using OpenKogama.World;
@@ -48,7 +49,7 @@ sealed class CollisionWorld
     }
 
     readonly List<Body> _bodies;
-    readonly Dictionary<(int Body, int X, int Y, int Z), CubeData?> _cubes = [];
+    readonly ConcurrentDictionary<(int Body, int X, int Y, int Z), CubeData?> _cubes = new();
 
     CollisionWorld(List<Body> bodies, float gravity, float bottom, float? waterLevel, bool lethalWater)
     {
@@ -313,26 +314,23 @@ sealed class CollisionWorld
 
     CubeData? Cube(Body body, int x, int y, int z)
     {
-        lock (_cubes)
+        var key = (body.Index, x, y, z);
+        if (_cubes.TryGetValue(key, out CubeData? known)) return known;
+        CubeData? data = null;
+        if (body.Cubes.Get(x, y, z) is { } cube)
         {
-            if (_cubes.TryGetValue((body.Index, x, y, z), out CubeData? known)) return known;
-            CubeData? data = null;
-            if (body.Cubes.Get(x, y, z) is { } cube)
+            var local = new Vector3[8];
+            var world = new Vector3[8];
+            CubeShape.Corners(cube, local);
+            var center = new Vector3(x, y, z);
+            for (int i = 0; i < 8; i++)
             {
-                var local = new Vector3[8];
-                var world = new Vector3[8];
-                CubeShape.Corners(cube, local);
-                var center = new Vector3(x, y, z);
-                for (int i = 0; i < 8; i++)
-                {
-                    local[i] += center;
-                    world[i] = Vector3.Transform(local[i], body.LocalToWorld);
-                }
-                data = new CubeData(cube, HiddenSides(body, x, y, z, cube), local, world);
+                local[i] += center;
+                world[i] = Vector3.Transform(local[i], body.LocalToWorld);
             }
-            _cubes[(body.Index, x, y, z)] = data;
-            return data;
+            data = new CubeData(cube, HiddenSides(body, x, y, z, cube), local, world);
         }
+        return _cubes.GetOrAdd(key, data);
     }
 
     static byte HiddenSides(Body body, int x, int y, int z, byte[] cube)

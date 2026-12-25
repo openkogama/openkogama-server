@@ -28,6 +28,7 @@ public interface IServer
     event Action<IPlayer, AvatarAnimation>? PlayerAnimated;
     event Action<IPlayer, AvatarItem>? PlayerSwitchedItem;
     event Action<IPlayer, AvatarItem>? PlayerPickedUp;
+    event Action<PickupAttempt>? PickupAttempted;
     event Action<IPlayer, IWorldObject, bool>? PlayerTriggered;
     event Action<CubeChanges>? CubesChanged;
     event Action<IWorld, IWorldObject, IPlayer?>? ObjectMoved;

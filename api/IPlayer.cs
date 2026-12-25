@@ -45,6 +45,7 @@ public interface IPlayer : ICommandSender
     new void Message(string text, string? color = null);
     bool SendScriptMessage(string name, string data);
     void Say(string text);
+    void SayTo(IPlayer recipient, string text, ChatChannel channel = ChatChannel.Everyone);
     void Notify(string text, bool brief = false);
     void Announce(string text, string? icon = null);
     void Damage(float amount, INpc? by = null, System.Numerics.Vector3? impulse = null);
