@@ -1,4 +1,5 @@
 using System.Numerics;
+using OpenKogama.Feed;
 using OpenKogama.World;
 
 namespace OpenKogama.Physics;
@@ -96,10 +97,9 @@ sealed class CollisionWorld
 
         bool Ghost(WorldObject obj)
         {
-            if (ghosts is null) return false;
             for (WorldObject? at = obj; at is not null; at = objects.GetValueOrDefault(at.ParentId))
             {
-                if (ghosts.Contains(at.Id)) return true;
+                if (at.Type == WorldObjectType.AdvancedGhost || ghosts?.Contains(at.Id) == true) return true;
                 if (at.ParentId == at.Id) return false;
             }
             return false;
@@ -157,7 +157,8 @@ sealed class CollisionWorld
             : new Vector3(obj.Scale[0], obj.Scale[1], obj.Scale[2]);
         var rotation = new Quaternion(obj.Rotation[0], obj.Rotation[1], obj.Rotation[2], obj.Rotation[3]);
         rotation = rotation.LengthSquared() > 0f ? Quaternion.Normalize(rotation) : Quaternion.Identity;
-        return Matrix4x4.CreateScale(scale) * Matrix4x4.CreateFromQuaternion(rotation) * Matrix4x4.CreateTranslation(obj.Position[0], obj.Position[1], obj.Position[2]);
+        Vector3 position = new Vector3(obj.Position[0], obj.Position[1], obj.Position[2]) + FeedThings.Raised(obj, world);
+        return Matrix4x4.CreateScale(scale) * Matrix4x4.CreateFromQuaternion(rotation) * Matrix4x4.CreateTranslation(position);
     }
 
     public VoxelHit? Cast(Vector3 origin, Vector3 direction, Vector3 radius, float distance, IReadOnlySet<int>? skip = null)
@@ -312,23 +313,26 @@ sealed class CollisionWorld
 
     CubeData? Cube(Body body, int x, int y, int z)
     {
-        if (_cubes.TryGetValue((body.Index, x, y, z), out CubeData? known)) return known;
-        CubeData? data = null;
-        if (body.Cubes.Get(x, y, z) is { } cube)
+        lock (_cubes)
         {
-            var local = new Vector3[8];
-            var world = new Vector3[8];
-            CubeShape.Corners(cube, local);
-            var center = new Vector3(x, y, z);
-            for (int i = 0; i < 8; i++)
+            if (_cubes.TryGetValue((body.Index, x, y, z), out CubeData? known)) return known;
+            CubeData? data = null;
+            if (body.Cubes.Get(x, y, z) is { } cube)
             {
-                local[i] += center;
-                world[i] = Vector3.Transform(local[i], body.LocalToWorld);
+                var local = new Vector3[8];
+                var world = new Vector3[8];
+                CubeShape.Corners(cube, local);
+                var center = new Vector3(x, y, z);
+                for (int i = 0; i < 8; i++)
+                {
+                    local[i] += center;
+                    world[i] = Vector3.Transform(local[i], body.LocalToWorld);
+                }
+                data = new CubeData(cube, HiddenSides(body, x, y, z, cube), local, world);
             }
-            data = new CubeData(cube, HiddenSides(body, x, y, z, cube), local, world);
+            _cubes[(body.Index, x, y, z)] = data;
+            return data;
         }
-        _cubes[(body.Index, x, y, z)] = data;
-        return data;
     }
 
     static byte HiddenSides(Body body, int x, int y, int z, byte[] cube)

@@ -19,5 +19,7 @@ public interface IWorldStore
     bool Rename(int id, string name);
     bool Platformer(int id);
     bool SetPlatformer(int id, bool platformer);
+    byte[]? Mood(int id, bool play);
+    void SetMood(int id, byte[]? mood);
     bool Delete(int id);
 }

@@ -103,7 +103,7 @@ public sealed class SqliteWorldStore(Database database) : IWorldStore
     {
         using SqliteConnection connection = database.Open();
         using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = "UPDATE worlds SET published_data = $data, published_at = $publishedAt, play_data = NULL, play_backup = NULL WHERE id = $id";
+        command.CommandText = "UPDATE worlds SET published_data = $data, published_mood = mood, published_at = $publishedAt, play_data = NULL, play_backup = NULL WHERE id = $id";
         command.Parameters.AddWithValue("$id", id);
         command.Parameters.AddWithValue("$data", data);
         command.Parameters.AddWithValue("$publishedAt", DateTime.UtcNow.ToString("O"));
@@ -173,6 +173,25 @@ public sealed class SqliteWorldStore(Database database) : IWorldStore
         command.Parameters.AddWithValue("$id", id);
         command.Parameters.AddWithValue("$platformer", platformer ? 1 : 0);
         return Changed(command.ExecuteNonQuery() > 0);
+    }
+
+    public byte[]? Mood(int id, bool play)
+    {
+        using SqliteConnection connection = database.Open();
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = play ? "SELECT CASE WHEN published_at IS NULL THEN mood ELSE published_mood END FROM worlds WHERE id = $id" : "SELECT mood FROM worlds WHERE id = $id";
+        command.Parameters.AddWithValue("$id", id);
+        return command.ExecuteScalar() as byte[];
+    }
+
+    public void SetMood(int id, byte[]? mood)
+    {
+        using SqliteConnection connection = database.Open();
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = "UPDATE worlds SET mood = $mood WHERE id = $id";
+        command.Parameters.AddWithValue("$id", id);
+        command.Parameters.AddWithValue("$mood", (object?)mood ?? DBNull.Value);
+        command.ExecuteNonQuery();
     }
 
     public bool Delete(int id)

@@ -17,8 +17,8 @@ public sealed partial class Session
     readonly int? _worldId;
     long _playSavedAt = Environment.TickCount64;
     const int SaveCostShare = 10;
-    const long QuietBeforeSave = 10_000;
-    const long LongestUnsaved = 60_000;
+    public static long QuietBeforeSave { get; set; } = 10_000;
+    public static long LongestUnsaved { get; set; } = 60_000;
     long _editSavedAt;
     long _editSaveCost;
     const long WarnEveryMs = 60_000;
@@ -26,6 +26,8 @@ public sealed partial class Session
     const string SavedColor = "#7BD88F";
     long _warnedAt = -WarnEveryMs;
     bool _saveFailing;
+    byte[]? _mood;
+    byte[]? _savedMood;
 
     public Session(GameWorld world, int? worldId, string name = "", bool play = false)
     {
@@ -33,6 +35,7 @@ public sealed partial class Session
         World = world;
         _worldId = worldId;
         Name = name;
+        if (worldId is int id) _mood = _savedMood = Stores.Worlds.Mood(id, play);
         foreach (WorldObject obj in World.ToSnapshot().Objects)
             World.Modify(obj.Id, RuntimeDefaults.Reset);
         AntiCheat.Disown(World);
@@ -43,6 +46,8 @@ public sealed partial class Session
         Theme = new WorldTheme(this);
         Logic.ResetAll();
         Teams = new Teams(this);
+        Foes = new Foes(this);
+        Doors = new Doors(this);
         Round = new Round(this);
         GamePasses = new GamePasses(this, worldId is not null);
         if (worldId is not null && World.FindFirst(WorldObjectType.GameBoosterDataObject) is null)
@@ -66,6 +71,17 @@ public sealed partial class Session
     public bool Primary { get; set; } = true;
     public bool Held { get; set; }
     public bool Published => _worldId is int id && Stores.Worlds.Published(id) is not null;
+    public long Since { get; } = Environment.TickCount64;
+
+    public byte[]? Mood
+    {
+        get => _mood;
+        set
+        {
+            _mood = value;
+            World.MarkChanged();
+        }
+    }
     public Func<int> Clock { get; private set; } = () => Environment.TickCount;
     public Logic Logic { get; }
     public WorldTheme Theme { get; }
@@ -304,6 +320,11 @@ public sealed partial class Session
                 long started = Environment.TickCount64;
                 BytePackerWriter data = World.PackData();
                 Stores.Worlds.SaveWorld(id, Name, 0, data);
+                if (_mood is var mood && mood != _savedMood)
+                {
+                    Stores.Worlds.SetMood(id, mood);
+                    _savedMood = mood;
+                }
                 WorldBackups.Keep(id, data);
                 _editSavedAt = Environment.TickCount64;
                 _editSaveCost = _editSavedAt - started;

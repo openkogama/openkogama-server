@@ -14,9 +14,10 @@ public sealed class LogicActivateRequest(Session session) : IOperationHandler
         int objectId = Convert.ToInt32(request[(byte)ParameterKey.WorldObjectID]);
         bool activate = request[(byte)ParameterKey.IsFiring] is true;
         if (session.For(peer) is not { } player || session.World.Find(objectId) is not { } obj) return;
-        if (obj.Type is not (WorldObjectType.ShootableButton or WorldObjectType.UseLever)) return;
+        bool door = obj.Type == WorldObjectType.Door && Doors.Usable(obj);
+        if (!door && obj.Type is not (WorldObjectType.ShootableButton or WorldObjectType.UseLever)) return;
 
-        if (!session.Triggers.Switch(objectId, activate, Logic.StartsOn(obj))) return;
+        if (!session.Triggers.Switch(objectId, activate, door ? session.Doors.Rests(obj) : Logic.StartsOn(obj))) return;
         session.Logic.Signal(objectId, player.Actor, activate);
         if (activate && obj.Type == WorldObjectType.ShootableButton) session.Logic.ReleaseLater(obj);
         session.Logic.Evaluate();

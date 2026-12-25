@@ -7,7 +7,7 @@ namespace OpenKogama.Handlers.Operations;
 
 public sealed class RequestBuiltInItem(Session session) : IOperationHandler
 {
-    const byte CubeModelItem = 1;
+    public const byte CubeModelItem = 1;
     const byte GroupItem = 2;
 
     public byte Code => (byte)OperationCode.RequestBuiltInItem;

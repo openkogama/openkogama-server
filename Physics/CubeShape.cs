@@ -47,6 +47,8 @@ static class CubeShape
 
     public static Vector3 Corner(byte value) => new(-0.5f + value / 25 * 0.25f, -0.5f + value / 5 % 5 * 0.25f, -0.5f + value % 5 * 0.25f);
 
+    public static byte Corner(Vector3 point) => (byte)((point.X + 0.5f) * 100f + (point.Y + 0.5f) * 20f + (point.Z + 0.5f) * 4f);
+
     public static void Corners(byte[] cube, Span<Vector3> corners)
     {
         ReadOnlySpan<byte> bytes = ByteCorners(cube);

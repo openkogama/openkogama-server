@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using OpenKogama.Kogama;
 using OpenKogama.Photon;
 using OpenKogama.World;
@@ -43,7 +44,7 @@ public sealed class Logic(Session session)
     readonly Dictionary<int, bool> _inputs = [];
     readonly Dictionary<int, bool> _timerOutputs = [];
     readonly Dictionary<int, int> _timerVersions = [];
-    readonly Dictionary<int, (int Start, int Value)> _counts = [];
+    readonly ConcurrentDictionary<int, (int Start, int Value)> _counts = [];
     readonly Dictionary<int, bool> _pulses = [];
     readonly Dictionary<int, Driver> _drivers = [];
     readonly object _sync = new();
@@ -152,6 +153,9 @@ public sealed class Logic(Session session)
                 case WorldObjectType.ShootableButton or WorldObjectType.UseLever when session.Triggers.IsOn(obj.Id, StartsOn(obj)) != StartsOn(obj):
                     player.Peer.Send(FiringEvent(obj.Id, !StartsOn(obj)));
                     break;
+                case WorldObjectType.Door when session.Doors.IsOpen(obj) != session.Doors.Rests(obj):
+                    player.Peer.Send(FiringEvent(obj.Id, session.Doors.IsOpen(obj)));
+                    break;
                 case WorldObjectType.PressurePlate or WorldObjectType.TriggerCube when session.Triggers.IsPressed(obj.Id):
                     player.Peer.Send(FiringEvent(obj.Id, true));
                     break;
@@ -172,6 +176,11 @@ public sealed class Logic(Session session)
         EventData firing = FiringEvent(id, on);
         foreach (Player player in session.Players)
         {
+            if (type == WorldObjectType.Door)
+            {
+                if (player.LogicFrames) player.Peer.Send(firing);
+                continue;
+            }
             if (sensor && player.LogicFrames && timesItself) continue;
             player.Peer.Send(sensor && player.LogicFrames ? firing : stay);
         }
@@ -220,6 +229,25 @@ public sealed class Logic(Session session)
             if (session.World.Find(id) is null) return null;
             Graph graph = GraphFor();
             return graph.Index.TryGetValue(id, out int index) && Propagate(graph)[index];
+        }
+    }
+
+    public bool Wired(int id)
+    {
+        lock (_sync)
+        {
+            Graph graph = GraphFor();
+            return graph.Index.TryGetValue(id, out int index) && graph.Sources[index].Length > 0;
+        }
+    }
+
+    public HashSet<int> Unpowered()
+    {
+        lock (_sync)
+        {
+            Graph graph = GraphFor();
+            bool[] inputs = Propagate(graph);
+            return [.. Enumerable.Range(0, graph.Nodes.Length).Where(index => graph.Sources[index].Length > 0 && !inputs[index]).Select(index => graph.Nodes[index].Id)];
         }
     }
 
@@ -653,15 +681,10 @@ public sealed class Logic(Session session)
 
     static int StartingValue(WorldObject obj) => obj.Data.Find(pair => pair.Key == "startingValue").Value as int? ?? 0;
 
-    int Count(WorldObject obj)
+    public int Count(WorldObject obj)
     {
-        lock (_sync)
-        {
-            int start = StartingValue(obj);
-            if (_counts.TryGetValue(obj.Id, out var count) && count.Start == start) return count.Value;
-            _counts[obj.Id] = (start, start);
-            return start;
-        }
+        int start = StartingValue(obj);
+        return _counts.AddOrUpdate(obj.Id, (start, start), (_, count) => count.Start == start ? count : (start, start)).Value;
     }
 
     static EventData StayEvent(int id, int actor, bool on) => new((byte)(on ? EventCode.TriggerBoxStayBegin : EventCode.TriggerBoxStayEnd))

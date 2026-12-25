@@ -11,8 +11,8 @@ public static class TextEras
 
     static readonly Version DataVersion2 = new(3, 5, 13);
     static readonly Version TextMeshProVersion = new(3, 2, 9);
-    static readonly Regex Size = new(@"<size=(\d+(?:\.\d+)?)>");
-    static readonly Regex SizeSpan = new(@"<size=(\d+(?:\.\d+)?)>(.*?)</size>", RegexOptions.Singleline);
+    static readonly Regex Size = new(@"<size=([0-9]+(?:\.[0-9]+)?)>");
+    static readonly Regex SizeSpan = new(@"<size=([0-9]+(?:\.[0-9]+)?)>(.*?)</size>", RegexOptions.Singleline);
     static readonly Regex AnyTag = new(@"<[^>]*>");
     static readonly HashSet<string> Version2Keys =
     [
@@ -49,6 +49,8 @@ public static class TextEras
 
         SetText(obj.Data, text);
     }
+
+    public static bool IsVersion2(WorldObject obj) => obj.Data.Any(pair => Version2Keys.Contains(pair.Key));
 
     static bool Before(Version? target, Version version) => target is null || target < version;
 

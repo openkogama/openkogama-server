@@ -8,7 +8,11 @@ public sealed record WeaponSpec(
     AvatarItemType Item, float Interval, int MaxAmmo, float Speed, float Range, float Damage, float Impulse,
     int Pellets, float Spread, float BlastRadius, InteractionType Hit, KilledBy KilledBy);
 
-public sealed record BodyTarget(int Actor, Vector3 Feet, Team? Team, float Scale);
+public sealed record BodyTarget(int Actor, Vector3 Feet, Team? Team, float Scale)
+{
+    public float Ball { get; init; }
+    public int Foe { get; init; }
+}
 
 public sealed class Projectile(WeaponSpec weapon, int shooter, Team? team, Vector3 origin, Vector3 direction)
 {
@@ -18,9 +22,16 @@ public sealed class Projectile(WeaponSpec weapon, int shooter, Team? team, Vecto
     public Vector3 Position { get; set; } = origin;
     public Vector3 Direction => direction;
     public float Traveled { get; set; }
+    public int LateMs { get; init; }
+    public Action<ProjectileHit>? Landed { get; init; }
+    public IReadOnlySet<int>? Skip { get; init; }
 }
 
-public readonly record struct ProjectileHit(Vector3 Point, BodyTarget? Body, bool Expired);
+public readonly record struct ProjectileHit(Vector3 Point, BodyTarget? Body, bool Expired)
+{
+    public Vector3 Normal { get; init; }
+    public int? ObjectId { get; init; }
+}
 
 public static class Weapons
 {
@@ -87,12 +98,16 @@ public static class Weapons
         Vector3 from = projectile.Position;
         float nearest = step;
         BodyTarget? struck = null;
-        if (world.Cast(from, projectile.Direction, BulletRadius, step) is VoxelHit wall && wall.Distance < nearest)
+        VoxelHit? stopped = null;
+        if (world.Cast(from, projectile.Direction, BulletRadius, step, projectile.Skip) is VoxelHit wall && wall.Distance < nearest)
+        {
             nearest = wall.Distance;
+            stopped = wall;
+        }
         foreach (BodyTarget body in bodies)
         {
             if (body.Actor == projectile.Shooter) continue;
-            if (RayCapsule(from, projectile.Direction, nearest, body.Feet, body.Scale) is float distance && distance < nearest)
+            if (RayBody(from, projectile.Direction, nearest, body) is float distance && distance < nearest)
             {
                 nearest = distance;
                 struck = body;
@@ -101,15 +116,34 @@ public static class Weapons
 
         projectile.Traveled += nearest;
         projectile.Position = from + projectile.Direction * nearest;
-        if (struck is not null || nearest < step) return new ProjectileHit(projectile.Position, struck, false);
+        if (struck is not null || nearest < step) return new ProjectileHit(projectile.Position, struck, false)
+        {
+            Normal = struck is null && stopped is VoxelHit surface ? surface.Normal : -projectile.Direction,
+            ObjectId = struck is null ? stopped?.ObjectId : null,
+        };
         return expired ? new ProjectileHit(projectile.Position, null, true) : null;
     }
 
-    public static float? RayCapsule(Vector3 origin, Vector3 direction, float length, Vector3 feet, float scale)
+    public static float? RayBody(Vector3 origin, Vector3 direction, float length, BodyTarget body, float wide = 0f)
+    {
+        if (body.Ball <= 0f) return RayCapsule(origin, direction, length, body.Feet, body.Scale, wide);
+        Vector3 way = body.Feet - origin;
+        float along = Math.Clamp(Vector3.Dot(way, direction), 0f, length), radius = body.Ball + wide;
+        float gap = Vector3.DistanceSquared(way, direction * along);
+        return gap > radius * radius ? null : MathF.Max(0f, along - MathF.Sqrt(radius * radius - gap));
+    }
+
+    public static float Gap(Vector3 point, BodyTarget body) =>
+        body.Ball > 0f ? MathF.Max(0f, Vector3.Distance(point, body.Feet) - body.Ball) : SurfaceDistance(point, body.Feet, body.Scale);
+
+    public static Vector3 Middle(BodyTarget body) => body.Ball > 0f ? body.Feet : Center(body.Feet, body.Scale);
+
+    public static float? RayCapsule(Vector3 origin, Vector3 direction, float length, Vector3 feet, float scale, float wide = 0f)
     {
         float radius = AvatarRadius * scale;
         Vector3 bottom = feet + Vector3.UnitY * radius;
         Vector3 top = feet + Vector3.UnitY * MathF.Max(radius, AvatarHeight * scale - radius);
+        radius += wide;
         (float along, Vector3 near, Vector3 axis) = Closest(origin, origin + direction * length, bottom, top);
         float gap = Vector3.Distance(near, axis);
         if (gap > radius) return null;

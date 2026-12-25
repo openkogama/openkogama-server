@@ -50,6 +50,7 @@ public sealed class ServerInfo
     {
         string[] features = Accounts == AccountMode.Offline || CentralKey.Current is null ? Features
             : Accounts == AccountMode.Online ? [.. Features, "accounts", "accounts-required"] : [.. Features, "accounts"];
+        if (Allows(Feed.FeedServer.Client)) features = [.. features, Feed.FeedServer.Client];
         return ClientScripts.Any() ? [.. features, "scripts"] : features;
     }
 

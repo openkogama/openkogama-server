@@ -194,9 +194,18 @@ public sealed partial class Session
         return null;
     }
 
+    public float Floor
+    {
+        get
+        {
+            Collision(NpcClock());
+            return _worldBottom - FallBelowWorld;
+        }
+    }
+
     static bool Finite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
 
-    CollisionWorld Collision(long now)
+    internal CollisionWorld Collision(long now)
     {
         CollisionWorld? collision = _collision;
         if (collision is null || now - _collisionBuilt >= CollisionRefreshMs)
@@ -299,7 +308,12 @@ public sealed partial class Session
         lock (_npcs) npcs = [.. _npcs];
         bool flying;
         lock (_projectiles) flying = _projectiles.Count > 0;
-        if (npcs.Length == 0 && !flying) return;
+        Remember();
+        if (npcs.Length == 0 && !flying)
+        {
+            _projectilesSteppedAt = NpcClock();
+            return;
+        }
 
         long now = NpcClock();
         CollisionWorld collision = Collision(now);
@@ -344,7 +358,7 @@ public sealed partial class Session
         if (!npc.HeldItemChanged && !npc.Firing && npc.Shots.IsEmpty && npc.Aims.IsEmpty) return;
         Player[] audience = [.. Players.Where(player => player.InWorld && player.Saw(npc.Actor) && Placed(npc, player))];
 
-        if (npc.HeldItemChanged)
+        if (npc.HeldItemChanged && (npc.HeldItem is not null || npc.Shots.IsEmpty && !npc.Firing))
         {
             npc.HeldItemChanged = false;
             var item = new Dictionary<object, object?> { ["type"] = npc.HeldItem ?? (int)AvatarItemType.Hand };
@@ -391,6 +405,7 @@ public sealed partial class Session
         {
             player.Peer.Send(line);
             player.Peer.Send(RuntimeEvent(npc, new Dictionary<object, object?> { ["isFiring"] = true }));
+            if (player.Feed is not null && shot.HoldMs == 0) player.Peer.Send(RuntimeEvent(npc, new Dictionary<object, object?> { ["isFiring"] = false }));
         }
         npc.Firing = true;
         npc.FiringUntil = now + Math.Max(FirePulseMs, shot.HoldMs);

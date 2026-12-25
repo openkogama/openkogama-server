@@ -8,7 +8,7 @@ namespace OpenKogama.Game;
 public static class Reauths
 {
     const int ClientTries = 3;
-    const short ReauthCode = -12;
+    public const short ReauthCode = -12;
     const long PlanLifeMs = 30_000;
     const string SwitchesUnpatched = "1.25.";
     static readonly TimeSpan Life = TimeSpan.FromHours(12);

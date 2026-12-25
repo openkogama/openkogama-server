@@ -1,3 +1,4 @@
+using System.Numerics;
 using OpenKogama.Game;
 using OpenKogama.Kogama;
 using OpenKogama.Photon;
@@ -10,6 +11,7 @@ public sealed class SpawnVehicleWithDriver(PhotonServer server, Session session)
     const byte Driver = 0;
     const byte Spawner = 1;
     const byte Vehicle = 3;
+    const int UsualIntervalMs = 10_000;
 
     public byte Code => (byte)OperationCode.SpawnVehicleWithDriver;
 
@@ -47,9 +49,17 @@ public sealed class SpawnVehicleWithDriver(PhotonServer server, Session session)
         }
         foreach (WorldObject part in parts)
             session.World.Modify(part.Id, obj => obj.Owner = actor);
-        session.World.Modify(vehicle.Id, obj => obj.Transient = true);
+        bool placed = Matrix4x4.Decompose(session.World.WorldMatrix(templateId), out _, out Quaternion turn, out Vector3 position);
+        session.World.Modify(vehicle.Id, obj =>
+        {
+            obj.Transient = true;
+            if (!placed) return;
+            obj.Position = [position.X, position.Y, position.Z];
+            obj.Rotation = [turn.X, turn.Y, turn.Z, turn.W];
+        });
         session.World.Modify(driverId, obj => obj.SetRuntime("seat", PackedType.Int32, (int)seat));
         session.World.Modify(spawnerId, obj => obj.SetRuntime("UseTime", PackedType.Int32, now));
+        if (session.Play) session.MarkPickupTaken(spawnerId, session.NpcClock() + (Find(spawner.Data, "RespawnInterval") as int? ?? UsualIntervalMs));
 
         PhotonDictionary spawned = PhotonDictionary.Untyped();
         spawned.Add(Driver, driverId);

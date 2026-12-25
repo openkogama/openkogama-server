@@ -23,9 +23,11 @@ public sealed class UpdateWorldObject(Session session) : IOperationHandler
             session.Round.TrackHeight(sender, Convert.ToSingle(y));
         }
         bool riding = sender is not null && session.World.Find(sender.ActiveSpawnRole)?.ParentId == objectId;
+        bool left = !riding && sender is not null && session.World.Find(objectId) is { } thing && thing.Owner == sender.Actor
+            && (session.Play || thing.Transient) && Vehicles.Types.Contains(thing.Type);
         if (sender is not null && (objectId == sender.ActiveSpawnRole || riding))
             Remember(sender, request);
-        if (sender is not null && (sender.Owns(objectId) || sender.ExtraRole(objectId) || riding))
+        if (sender is not null && (sender.Owns(objectId) || sender.ExtraRole(objectId) || riding || left))
             Place(objectId, request, sender);
 
         var evt = new EventData((byte)EventCode.UpdateWorldObject)
