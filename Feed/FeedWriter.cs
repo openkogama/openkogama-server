@@ -5,6 +5,8 @@ namespace OpenKogama.Feed;
 
 sealed class FeedWriter : BinaryWriter
 {
+    const int LongestText = 65_000;
+
     public FeedWriter() : base(new MemoryStream())
     {
     }
@@ -16,7 +18,8 @@ sealed class FeedWriter : BinaryWriter
     public void Text(string text)
     {
         byte[] bytes = Encoding.UTF8.GetBytes(text);
-        int length = Math.Min(bytes.Length, ushort.MaxValue);
+        int length = Math.Min(bytes.Length, LongestText);
+        while (length < bytes.Length && (bytes[length] & 0xC0) == 0x80) length--;
         Write((ushort)length);
         Write(bytes, 0, length);
     }

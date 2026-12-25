@@ -50,12 +50,13 @@ sealed partial class FeedView
         {
             var things = new List<(int Id, FeedThing Thing)>();
             foreach (WorldObject obj in part)
-            {
-                FeedThing thing = Thing(obj);
-                _things[obj.Id] = thing;
-                Model(thing.Model);
-                things.Add((obj.Id, thing));
-            }
+                TickErrors.Guard("feed thing", () =>
+                {
+                    FeedThing thing = Thing(obj);
+                    _things[obj.Id] = thing;
+                    Model(thing.Model);
+                    things.Add((obj.Id, thing));
+                });
             Things(things);
         }
     }

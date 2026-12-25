@@ -101,6 +101,7 @@ enum FeedTrait : byte
     Count = 24,
     Fire = 25,
     Smoke = 26,
+    Looks = 27,
 }
 
 enum FeedZone : byte

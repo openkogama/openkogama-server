@@ -339,10 +339,11 @@ static class FeedThings
             case WorldObjectType.TextMsg when !off && Value(obj.Data, "text") is string { Length: > 0 } text && Number(obj.Data, "textSize", DefaultTextSize) is > 0f and float size:
                 Add(FeedTrait.Text, writer =>
                 {
-                    writer.Text(AntiCheat.TextObject(text));
+                    writer.Text(FeedTexts.Sizes(obj, AntiCheat.TextObject(text), size));
                     writer.Color(Rgb(Value(obj.Data, "textColor")) ?? 0xFFFFFF);
                     writer.Write(size * LineHeight);
                 });
+                Add(FeedTrait.Looks, writer => FeedTexts.Looks(writer, obj, text));
                 break;
 
             case WorldObjectType.WaterPlane:

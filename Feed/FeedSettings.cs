@@ -233,7 +233,7 @@ static class FeedSettings
         [
             new("text", FeedInput.Text, "text") { Most = LongestText },
             Number("text.size", "textSize", 0.1f, 0.4f, 0.1f) with { Fallback = 0.2f },
-            Colour("text.colour", "textColor"),
+            Colour("text.colour", "textColor") with { Fallback = new[] { 1f, 1f, 1f, 1f } },
         ],
         [WorldObjectType.AdvancedGhost] =
         [
