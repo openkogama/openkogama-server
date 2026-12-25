@@ -29,7 +29,7 @@ public static partial class AntiCheat
     static readonly Regex Tag = new("<[^<>]*>");
     static readonly Regex NameTag = new(@"<(?=\s*[/#a-z])[^<>]*>", RegexOptions.IgnoreCase);
     static readonly Regex TagStart = new(@"<(?=\s*[/#a-z])", RegexOptions.IgnoreCase);
-    static readonly Regex Crasher = new(@"^<\s*/?\s*(quad|material)\b|^<\s*size\s*=\s*[""']?-|(?<![#\w])\d{5,}", RegexOptions.IgnoreCase);
+    static readonly Regex Crasher = new(@"^<\s*(?:/\s*)?(quad|material)\b|^<\s*size\s*=\s*[""']?-|(?<![#\w.])\d{5,}", RegexOptions.IgnoreCase);
     static readonly ConditionalWeakTable<Player, Queue<long>> Sent = new();
     static readonly ConditionalWeakTable<Player, Queue<long>> Notified = new();
 
