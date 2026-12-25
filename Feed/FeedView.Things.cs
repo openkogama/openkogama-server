@@ -389,9 +389,9 @@ sealed partial class FeedView
 
     void Blown(byte[] runtimeEvent)
     {
-        Broke([runtimeEvent]);
         if (Rubble() is { } rubble && TerrainEvents.Valid(runtimeEvent) && FeedRubble.RadiusOf(runtimeEvent[0]) is float radius)
             Effect(Explosion, rubble.Center(TerrainEvents.Cube(runtimeEvent)), Vector3.Zero, radius);
+        Broke([runtimeEvent]);
     }
 
     public void Correct(int model, IEnumerable<(CubeAction Action, short X, short Y, short Z, byte[]? Cube)> asked, bool all = false)
@@ -424,7 +424,8 @@ sealed partial class FeedView
             if (_models.Remove(id)) Model(id);
     }
 
-    public byte[]? BlastAt(byte type, Vector3 at) => Rubble()?.Blast(type, at);
+    public byte[]? BlastAt(byte type, Vector3 at) =>
+        Rubble() is { } rubble && rubble.Blast(type, at) is var blast && (type == ExplosiveBlast || rubble.Breaks(blast)) ? blast : null;
 
     public byte[]? Placed(Vector3 at, Vector3 normal, byte material) => Rubble()?.Put(at, normal, material);
 

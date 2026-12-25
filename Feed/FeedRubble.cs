@@ -62,6 +62,13 @@ sealed class FeedRubble(Prototype coarse, Prototype fine)
         return TerrainEvents.At(type, (short)MathF.Round(cell.X), (short)MathF.Round(cell.Y), (short)MathF.Round(cell.Z));
     }
 
+    public bool Breaks(byte[] runtimeEvent)
+    {
+        if (!TerrainEvents.Valid(runtimeEvent) || !Blasts.TryGetValue(runtimeEvent[0], out var blast)) return false;
+        Cell at = TerrainEvents.Cube(runtimeEvent);
+        return Blocks(at, blast.Radius, blast.Center, blast.Fades).Count + Pieces(at, blast.Radius, blast.Center, blast.Fades).Count > 0;
+    }
+
     public byte[] Put(Vector3 at, Vector3 normal, byte material)
     {
         byte[] place = Blast(TerrainEvents.CubeAdd, at + normal * fine.Scale / 2f);
@@ -145,12 +152,15 @@ sealed class FeedRubble(Prototype coarse, Prototype fine)
 
     void Blast(Cell at, float radius, float center, bool fades)
     {
-        Vector3 inBlocks = (new Vector3(at.X, at.Y, at.Z) - new Vector3((_ratio - 1) / 2f)) / _ratio;
-        foreach ((Cell cell, Damage damage) in Hurt(BlockOf(at), inBlocks, radius / coarse.Scale, center, fades, Block))
-            Break(cell, damage == Damage.Edge);
-        foreach ((Cell cell, _) in Hurt(at, new Vector3(at.X, at.Y, at.Z), radius / fine.Scale, center, fades, Piece))
-            Take(cell);
+        foreach ((Cell cell, Damage damage) in Blocks(at, radius, center, fades)) Break(cell, damage == Damage.Edge);
+        foreach ((Cell cell, _) in Pieces(at, radius, center, fades)) Take(cell);
     }
+
+    List<(Cell Cell, Damage Damage)> Blocks(Cell at, float radius, float center, bool fades) =>
+        Hurt(BlockOf(at), (new Vector3(at.X, at.Y, at.Z) - new Vector3((_ratio - 1) / 2f)) / _ratio, radius / coarse.Scale, center, fades, Block);
+
+    List<(Cell Cell, Damage Damage)> Pieces(Cell at, float radius, float center, bool fades) =>
+        Hurt(at, new Vector3(at.X, at.Y, at.Z), radius / fine.Scale, center, fades, Piece);
 
     static List<(Cell Cell, Damage Damage)> Hurt(Cell middle, Vector3 at, float radius, float center, bool fades, Func<Cell, byte[]?> cubes)
     {

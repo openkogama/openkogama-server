@@ -39,7 +39,7 @@ sealed class FeedSelf
             bool jumped = _expected is not null;
             if (_expected is Vector3 expected && Vector3.Distance(expected, pose.Feet) > Near && Environment.TickCount64 < _expectedUntil) return null;
             _expected = null;
-            bool still = pose.Velocity == Vector3.Zero && Pose?.Feet == pose.Feet;
+            bool still = pose.Velocity == Vector3.Zero && Pose?.Feet == pose.Feet && Pose?.Yaw == pose.Yaw;
             Pose = pose;
             return jumped ? TransformPackage.Teleport : still ? TransformPackage.Stop : TransformPackage.Interpolate;
         }
