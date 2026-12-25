@@ -99,6 +99,8 @@ enum FeedTrait : byte
     Part = 22,
     Faded = 23,
     Count = 24,
+    Fire = 25,
+    Smoke = 26,
 }
 
 enum FeedZone : byte

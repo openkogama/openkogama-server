@@ -355,6 +355,25 @@ static class FeedThings
                 });
                 break;
 
+            case Fire:
+                Add(FeedTrait.Fire, writer =>
+                {
+                    writer.Color(Rgb(Value(obj.Data, "C")) ?? 0xFFC882);
+                    writer.Write(off ? 0f : Number(obj.Data, "I", 5f));
+                });
+                break;
+
+            case Smoke:
+                Add(FeedTrait.Smoke, writer =>
+                {
+                    float[] color = Value(obj.Data, "color") is float[] { Length: >= 4 } kept ? kept : [0.5f, 0.5f, 0.5f, 0.25f];
+                    writer.Color(Rgb(color) ?? 0x808080);
+                    writer.Write(off ? 0f : color[3]);
+                    writer.Write(Number(obj.Data, "length", 6f));
+                    writer.Write(Number(obj.Data, "wind", 0f));
+                });
+                break;
+
             case Fan when !off && Number(obj.Data, "windSize", 10f) is > 0f and float size:
                 Add(FeedTrait.Wind, writer =>
                 {
