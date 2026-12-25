@@ -165,7 +165,7 @@ sealed partial class FeedView(Session session, Player me, FeedSelf self, Action<
 
             case EventCode.UpdateLineOfFire when Owner(Number(data, ParameterKey.WorldObjectID)) is (int aimer, Other aiming) && aimer != me.Actor:
                 aiming.Aim = new Vector3(Convert.ToSingle(data[(byte)ParameterKey.CamDirX]), Convert.ToSingle(data[(byte)ParameterKey.CamDirY]), Convert.ToSingle(data[(byte)ParameterKey.CamDirZ]));
-                if (aiming.Firing) Firing(aimer, aiming);
+                if (aiming.Firing) Firing(aimer, aiming, true);
                 break;
 
             case EventCode.PostGameMsg:

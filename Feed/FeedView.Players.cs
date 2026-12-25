@@ -23,12 +23,21 @@ sealed partial class FeedView
     const int TeamMessage = 8;
     const int NearbyMessage = 9;
     const int LongestGapMs = 1000;
+    const float ChargeSlack = 0.25f;
+    const float TakesCube = 0.5f;
     const byte NpcFlag = 1;
     const byte NamelessFlag = 2;
     const int EndlessRounds = -1;
     const byte GunMaterial = 24;
     const string Shrunken = "_Shrunken";
     const string Enlarged = "_Enlarged";
+
+    // one press of these is one shot, however long it lasts
+    static readonly HashSet<int> OncePerPress =
+    [
+        (int)AvatarItemType.Sword, (int)AvatarItemType.Shotgun, (int)AvatarItemType.SixShooter, (int)AvatarItemType.DoubleSixShooter,
+        (int)FeedArm.Star, (int)FeedArm.Stars,
+    ];
 
     enum ChatLine : byte { Say, All, Team, System }
 
@@ -48,6 +57,7 @@ sealed partial class FeedView
         public Vector3 Aim { get; set; } = Vector3.UnitZ;
         public int Held { get; set; } = (int)AvatarItemType.Hand;
         public bool Firing { get; set; }
+        public long Charging { get; set; }
         public bool Dead { get; set; }
         public float Health { get; set; } = 100f;
         public float FullHealth { get; set; } = 100f;
@@ -213,11 +223,7 @@ sealed partial class FeedView
         if (actor == me.Actor) return;
         if (Read(other, runtime)) Pose(actor, other, 0);
         if (runtime.ContainsKey("health") || runtime.ContainsKey("maxHealth")) Wounds(actor, other, runtime);
-        if (runtime.GetValueOrDefault("isFiring") is bool firing && (firing || other.Firing))
-        {
-            other.Firing = firing;
-            Firing(actor, other);
-        }
+        if (runtime.GetValueOrDefault("isFiring") is bool firing) Trigger(actor, other, firing);
         if (runtime.ContainsKey("modifiers") && session.World.Find(avatarId) is { } avatar && SizeOf(actor, avatar) != other.Size) Dress(actor, other, avatarId);
     }
 
@@ -227,6 +233,7 @@ sealed partial class FeedView
         int held = Convert.ToInt32(type);
         if (held == other.Held && actor != me.Actor) return;
         other.Held = held;
+        other.Charging = 0;
         byte material = item.GetValueOrDefault("itemData") is Dictionary<object, object?> data && data.GetValueOrDefault("material") is { } own ? Convert.ToByte(own) : GunMaterial;
         if (actor == me.Actor) self.Hold(held, material);
         Held(actor, held, material);
@@ -254,8 +261,36 @@ sealed partial class FeedView
         send(writer.ToArray());
     }
 
-    void Firing(int actor, Other other)
+    void Trigger(int actor, Other other, bool pulled)
     {
+        Player? who = session.Players.FirstOrDefault(player => player.Actor == actor);
+        bool older = who is { Feed: null };
+        FeedArm? arm = FeedArm.Of(other.Held);
+        if (older && arm is { Charge: > 0f } or { Way: FeedWay.Cube })
+        {
+            long now = Environment.TickCount64;
+            if (pulled)
+            {
+                if (other.Charging == 0) other.Charging = now;
+                return;
+            }
+            float held = (now - other.Charging) / 1000f;
+            pulled = other.Charging != 0 && (arm.Way == FeedWay.Cube ? held < TakesCube - arm.Weapon.Interval : arm.Early || held >= arm.Charge - ChargeSlack);
+            other.Charging = 0;
+        }
+        else if (who is null || arm is null or { Way: FeedWay.Stream } || older && !OncePerPress.Contains(other.Held))
+        {
+            if (pulled || other.Firing) Firing(actor, other, pulled);
+            return;
+        }
+        if (!pulled) return;
+        Firing(actor, other, true);
+        Firing(actor, other, false);
+    }
+
+    void Firing(int actor, Other other, bool firing)
+    {
+        other.Firing = firing;
         using var writer = new FeedWriter(FeedMessage.Firing);
         writer.Write(actor);
         writer.Write(other.Firing);

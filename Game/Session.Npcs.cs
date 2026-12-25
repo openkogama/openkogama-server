@@ -309,7 +309,11 @@ public sealed partial class Session
         bool flying;
         lock (_projectiles) flying = _projectiles.Count > 0;
         Remember();
-        if (npcs.Length == 0 && !flying) return;
+        if (npcs.Length == 0 && !flying)
+        {
+            _projectilesSteppedAt = NpcClock();
+            return;
+        }
 
         long now = NpcClock();
         CollisionWorld collision = Collision(now);
@@ -354,7 +358,7 @@ public sealed partial class Session
         if (!npc.HeldItemChanged && !npc.Firing && npc.Shots.IsEmpty && npc.Aims.IsEmpty) return;
         Player[] audience = [.. Players.Where(player => player.InWorld && player.Saw(npc.Actor) && Placed(npc, player))];
 
-        if (npc.HeldItemChanged)
+        if (npc.HeldItemChanged && (npc.HeldItem is not null || npc.Shots.IsEmpty && !npc.Firing))
         {
             npc.HeldItemChanged = false;
             var item = new Dictionary<object, object?> { ["type"] = npc.HeldItem ?? (int)AvatarItemType.Hand };
@@ -401,6 +405,7 @@ public sealed partial class Session
         {
             player.Peer.Send(line);
             player.Peer.Send(RuntimeEvent(npc, new Dictionary<object, object?> { ["isFiring"] = true }));
+            if (player.Feed is not null && shot.HoldMs == 0) player.Peer.Send(RuntimeEvent(npc, new Dictionary<object, object?> { ["isFiring"] = false }));
         }
         npc.Firing = true;
         npc.FiringUntil = now + Math.Max(FirePulseMs, shot.HoldMs);

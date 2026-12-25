@@ -11,6 +11,8 @@ sealed partial class FeedControls
     const float EyeReach = 3f;
     const long EarlyMs = 60;
     const long PulseMs = 100;
+    // the older clients look at the network every 83 to 100 ms: what goes on and off between two looks never was
+    const long LookMs = 84;
     const float Quick = 0.3f;
     const byte BlastBreaks = 3;
     const byte SwingBreaks = 15;
@@ -34,9 +36,11 @@ sealed partial class FeedControls
         int late = Math.Clamp(me.Peer.ServerTime - seen, 0, Session.MaxLateMs);
 
         Aim(eye, direction);
-        if (!_firing) Change(new() { ["isFiring"] = true });
+        bool again = _firing && arm.Way != FeedWay.Stream;
+        if (again) Change(new() { ["isFiring"] = false });
+        if (again || !_firing) Change(new() { ["isFiring"] = true });
         _firing = true;
-        _firingUntil = now + (arm.Weapon.Interval < Quick ? (long)(arm.Weapon.Interval * 1000f) + PulseMs : PulseMs);
+        _firingUntil = now + (arm.Way == FeedWay.Stream || arm.Early ? (long)(arm.Weapon.Interval * 1000f) + PulseMs : arm.Weapon.Interval < Quick ? LookMs : PulseMs);
 
         switch (arm.Way)
         {
@@ -65,7 +69,7 @@ sealed partial class FeedControls
                 if (put is not null) ask(OperationCode.RuntimeEvent, [(ParameterKey.Data, put)]);
                 break;
         }
-        if (arm.Runs && --self.Rounds <= 0) Disarm();
+        if (arm.Runs) self.Rounds--;
     }
 
     void Landed(WeaponSpec weapon, ProjectileHit hit, Vector3 direction)
@@ -96,6 +100,7 @@ sealed partial class FeedControls
         if (!_firing || now < _firingUntil) return;
         _firing = false;
         Change(new() { ["isFiring"] = false });
+        if (self.Arm is { Runs: true } && self.Rounds <= 0) Disarm();
     }
 
     void Disarm()

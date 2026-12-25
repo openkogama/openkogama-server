@@ -18,8 +18,8 @@ sealed record FeedArm(FeedWay Way, WeaponSpec Weapon)
     const int Endless = 0;
     const float Instant = 3000f;
     const float PowerRate = 2.1f;
-    const AvatarItemType Star = (AvatarItemType)45;
-    const AvatarItemType Stars = (AvatarItemType)46;
+    public const AvatarItemType Star = (AvatarItemType)45;
+    public const AvatarItemType Stars = (AvatarItemType)46;
     const AvatarItemType Slap = (AvatarItemType)65;
     const AvatarItemType Shrinker = (AvatarItemType)60;
     const AvatarItemType Grower = (AvatarItemType)62;
