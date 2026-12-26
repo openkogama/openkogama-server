@@ -1,0 +1,218 @@
+[
+  {
+    "id": 59,
+    "name": "Cracked ice",
+    "description": "Ice that can be destroyed",
+    "path": "Cube/Materials/func_ice00",
+    "sound": 0,
+    "modifier": 0,
+    "animation": "",
+    "priceGold": 0,
+    "priceSilver": 0,
+    "physical": [
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      75.0
+    ]
+  },
+  {
+    "id": 60,
+    "name": "Striped Cement",
+    "description": "Rough surface",
+    "path": "Cube/Materials/Concrete00",
+    "sound": 0,
+    "modifier": 0,
+    "animation": "",
+    "priceGold": 0,
+    "priceSilver": 0,
+    "physical": [
+      0.6000000238418579,
+      0.0,
+      1.0,
+      20.0,
+      0.0
+    ]
+  },
+  {
+    "id": 61,
+    "name": "Machinery",
+    "description": "Factory ready",
+    "path": "Cube/Materials/metal02",
+    "sound": 0,
+    "modifier": 0,
+    "animation": "",
+    "priceGold": 0,
+    "priceSilver": 0,
+    "physical": [
+      0.4300000071525574,
+      0.0,
+      1.0,
+      20.0,
+      0.0
+    ]
+  },
+  {
+    "id": 62,
+    "name": "Embossed Metal",
+    "description": "That industrial look",
+    "path": "Cube/Materials/metal00",
+    "sound": 0,
+    "modifier": 0,
+    "animation": "",
+    "priceGold": 0,
+    "priceSilver": 0,
+    "physical": [
+      0.4300000071525574,
+      0.0,
+      1.0,
+      20.0,
+      0.0
+    ]
+  },
+  {
+    "id": 63,
+    "name": "Scrolling",
+    "description": " ",
+    "path": "Cube/Materials/aluminium04",
+    "sound": 0,
+    "modifier": 0,
+    "animation": "",
+    "priceGold": 0,
+    "priceSilver": 0,
+    "physical": [
+      0.4300000071525574,
+      0.0,
+      1.0,
+      20.0,
+      0.0
+    ]
+  },
+  {
+    "id": 64,
+    "name": "Kill",
+    "description": " ",
+    "path": "Cube/Materials/func_lava02",
+    "sound": 0,
+    "modifier": 6,
+    "animation": "LavaAnimator",
+    "priceGold": 0,
+    "priceSilver": 0,
+    "physical": [
+      0.4300000071525574,
+      0.0,
+      1.0,
+      20.0,
+      0.0
+    ]
+  },
+  {
+    "id": 65,
+    "name": "Heal",
+    "description": " ",
+    "path": "Cube/Materials/chameleon01",
+    "sound": 0,
+    "modifier": 0,
+    "animation": "",
+    "priceGold": 0,
+    "priceSilver": 0,
+    "physical": [
+      0.4300000071525574,
+      0.0,
+      1.0,
+      0.0,
+      0.0
+    ]
+  },
+  {
+    "id": 66,
+    "name": "Slow",
+    "description": " ",
+    "path": "Cube/Materials/func_slime00",
+    "sound": 0,
+    "modifier": 0,
+    "animation": "",
+    "priceGold": 0,
+    "priceSilver": 0,
+    "physical": [
+      0.6000000238418579,
+      0.0,
+      1.0,
+      20.0,
+      0.0
+    ]
+  },
+  {
+    "id": 67,
+    "name": "Speed",
+    "description": " ",
+    "path": "Cube/Materials/grid01",
+    "sound": 0,
+    "modifier": 0,
+    "animation": "",
+    "priceGold": 0,
+    "priceSilver": 0,
+    "physical": [
+      0.2199999988079071,
+      0.0,
+      1.0,
+      20.0,
+      0.0
+    ]
+  },
+  {
+    "id": 68,
+    "name": "Crumble",
+    "description": "",
+    "path": "Cube/Materials/destructable00",
+    "sound": 0,
+    "modifier": 0,
+    "animation": "",
+    "priceGold": 0,
+    "priceSilver": 0,
+    "physical": [
+      0.4300000071525574,
+      0.0,
+      1.0,
+      20.0,
+      75.0
+    ]
+  },
+  {
+    "id": 69,
+    "name": "Wood Planks",
+    "description": "A basic building material.\nHint: Try using different colors!",
+    "path": "Cube/Materials/Wood03",
+    "sound": 0,
+    "modifier": 0,
+    "animation": "",
+    "priceGold": 0,
+    "priceSilver": 0,
+    "physical": [
+      0.4300000071525574,
+      0.0,
+      1.0,
+      20.0,
+      0.0
+    ]
+  },
+  {
+    "id": 70,
+    "name": "Instant Death",
+    "description": "Deadly material.\nHint: Whatever you do, do not touch it!",
+    "path": "Cube/Materials/func_lava02",
+    "sound": 0,
+    "modifier": 6,
+    "animation": "LavaAnimator",
+    "priceGold": 0,
+    "priceSilver": 0,
+    "physical": [
+      0.4300000071525574,
+      0.0,
+      1.0,
+      0.0,
+      0.0
+    ]
+  }
+]

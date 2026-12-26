@@ -121,6 +121,18 @@ try
     string Launched(params (string Key, string Value)[] parameters) => Session(reauthing.Route(Get("/session", [("mode", "play"), ("world", "7"), .. parameters]))).GetProperty("token").GetString()!;
     Check(!Reauths.Desktop(Launched(("transport", "ws"))) && Reauths.Desktop(Launched(("transport", "ws"), ("platform", "windows"))),
         "a windows game that joins through websockets is told apart from one in a browser");
+    Check(ClientEngines.Regama("1.25.12.280", "6000.4.10f1") && !ClientEngines.Regama("1.25.12.280", "5.1.1f1")
+        && !ClientEngines.Regama("3.5.25", "6000.2.7f2") && !ClientEngines.Regama("1.25.12.280", null), "regama's new client is told apart from kogama");
+    Check(Materials.For("2015").Concat(Materials.For("regama")).Select(material => material.Id).SequenceEqual(Enumerable.Range(0, 71)),
+        "regama's client numbers materials by their order, so none may be missing");
+    Check(ClientContent.Regama(true).Any(material => material.Path.EndsWith("func_lava02")) && !ClientContent.Regama(false).Any(material => material.Path.EndsWith("func_lava02")),
+        "a regama release without the texture of instant death gets another one");
+    Check(Items.Regama.Items.Count > 0 && Items.Regama.Items.All(item => Items.SupportedBy(item, "1.25.12.280") && Items.Catalog.Find(item.Id) is null),
+        "regama's own items are known to its client and have numbers of their own");
+    var planks = new OpenKogama.World.Prototype(1, 1f, 0, CubeModel.SingleCube(59));
+    byte[] exported = JsonSerializer.SerializeToUtf8Bytes(new { name = "planks", playBuffer = OpenKogama.World.WorldSerializer.Write(new OpenKogama.World.Snapshot([planks], [], [], []), runtime: false) });
+    Check(OpenKogama.World.RegamaFile.Read(exported, OpenKogama.World.RegamaFile.Model) is (_, { Prototypes: [var imported] })
+        && CubeModel.Materials(imported.Cubes.Get(0, 0, 0)!)[0] == 69, "materials of a regama file get the numbers of this server");
     Check(SessionLocator.AddsPort("1.8.0.2") && !SessionLocator.AddsPort("1.8.3.2") && !SessionLocator.AddsPort("1.25.12.280") && !SessionLocator.AddsPort(null),
         "only the client that puts the port on by itself gets an address without one");
     var january = OpenKogama.Kogama.Protocols.ProtocolTable.For("1.8.0.2");

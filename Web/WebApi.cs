@@ -192,7 +192,7 @@ public sealed class WebApi
                 mode = GameMode.Play;
                 if (world == 0) world = ServerInfo.EntryWorld();
             }
-            ClientEngines.Remember(profile, query["unity"]);
+            ClientEngines.Remember(profile, query["unity"], query["regama"]);
             PlayerPackage? package = PlayerPackages.Find(query["key"]);
             ProfileSettings.Remember(profile, ServerInfo.PlayerSettings ? query["key"] : null, ServerInfo.PlayerSettings ? package?.Settings?.GetRawText() : null);
             if (package is not null && remote)

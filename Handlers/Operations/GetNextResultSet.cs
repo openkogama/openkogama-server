@@ -15,7 +15,7 @@ public sealed class GetNextResultSet(Session session) : IOperationHandler
 
         PhotonDictionary outData = (DBQueryType)queryId switch
         {
-            DBQueryType.RequestInventory => Inventory(session.For(peer)?.ProfileId ?? 0, session.For(peer)?.ClientVersion ?? Kogama.Protocols.ClientProtocols.ServerVersion),
+            DBQueryType.RequestInventory => Inventory(session.For(peer)?.ProfileId ?? 0, session.For(peer)?.ClientVersion ?? Kogama.Protocols.ClientProtocols.ServerVersion, session.For(peer)?.Regama == true),
             DBQueryType.RequestAvatarShopInventory => AvatarShopInventory(),
             DBQueryType.RequestClientShopInventoryForPlayer => ItemShopInventory(),
             _ => PhotonDictionary.Untyped(),
@@ -67,13 +67,13 @@ public sealed class GetNextResultSet(Session session) : IOperationHandler
         return shop;
     }
 
-    public static PhotonDictionary Inventory(int profileId, string version)
+    public static PhotonDictionary Inventory(int profileId, string version, bool regama = false)
     {
         PhotonDictionary inventory = PhotonDictionary.Untyped();
         bool defaultFlag = Kogama.Protocols.ProtocolTable.For(version).DBQueryKeys.ContainsKey(nameof(DBQueryKey.IsDefaultInvItem));
         bool dataFlag = Kogama.Protocols.ProtocolTable.For(version).DBQueryKeys.ContainsKey(nameof(DBQueryKey.HasData));
 
-        foreach ((Item item, int slot, bool builtIn) in Inventories.WithSlots(profileId, version))
+        foreach ((Item item, int slot, bool builtIn) in Inventories.WithSlots(profileId, version, regama))
         {
             PhotonDictionary entry = PhotonDictionary.Untyped();
             entry.Add((byte)DBQueryKey.ItemID, item.Id);

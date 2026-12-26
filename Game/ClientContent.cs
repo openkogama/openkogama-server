@@ -5,6 +5,8 @@ namespace OpenKogama.Game;
 
 public static class ClientContent
 {
+    const int InstantDeath = 6;
+
     public static StreamingAssetCatalog Streaming(PhotonPeer peer, string? build) =>
         peer.Translator is not LegacyTranslator && build is not null && BundleSets.For(build) is string set
             ? StreamingAssets.ForSet(set)
@@ -25,6 +27,9 @@ public static class ClientContent
             ? materials.Select(material => paths.TryGetValue(material.Id, out string? path) ? material.WithPath(path) : material)
             : materials;
     }
+
+    public static IEnumerable<Material> Regama(bool instantDeath) =>
+        Game.Materials.For("2015").Concat(Game.Materials.For("regama").Select(material => instantDeath || material.Modifier != InstantDeath ? material : material.AsLava()));
 
     static ProtocolTable.ContentRule? Rule(PhotonPeer peer) => (peer.Translator as LegacyTranslator)?.Content;
 }

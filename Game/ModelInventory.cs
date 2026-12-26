@@ -64,7 +64,7 @@ public static class ModelInventory
     public static (Item Item, Dictionary<byte, object?> Fields) Give(Player player, string name, int category, byte[] data, int author, int objectId)
     {
         Item item = Inventories.Add(player.ProfileId, name, category, data, author);
-        int slot = Inventories.WithSlots(player.ProfileId, player.ClientVersion).First(entry => entry.Item.Id == item.Id).Slot;
+        int slot = Inventories.WithSlots(player.ProfileId, player.ClientVersion, player.Regama).First(entry => entry.Item.Id == item.Id).Slot;
         Dictionary<byte, object?> fields = Fields(item, category, data, slot, objectId, item.Author == player.ProfileId);
 
         player.Peer.Send(new EventData((byte)EventCode.AddItemToInventory)

@@ -58,6 +58,7 @@ public sealed class Join(Session session) : IOperationHandler
         if (nickname is not null)
             player.Nickname = session.Players.Any(other => other != player && other.Username == nickname) ? $"{nickname} {player.Actor}" : nickname;
         player.Unity = ClientEngines.Of(player.ProfileId);
+        player.InstantDeath = ClientEngines.HasInstantDeath(player.ProfileId);
         if (Bans.Holds(player))
         {
             Console.WriteLine($"peer {peer.Id}: {player.Username} is banned");

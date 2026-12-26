@@ -38,7 +38,7 @@ public sealed class Syncronize(Session session, OperationRouter router, GetNextG
 
         if (player.Mode == GameMode.Edit)
         {
-            Send(peer, OperationCode.GetItemInventory, (ParameterKey.Data, GetNextResultSet.Inventory(player.ProfileId, player.ClientVersion)));
+            Send(peer, OperationCode.GetItemInventory, (ParameterKey.Data, GetNextResultSet.Inventory(player.ProfileId, player.ClientVersion, player.Regama)));
             Send(peer, OperationCode.GetItemShopInventory, (ParameterKey.Data, GetNextResultSet.ItemShopInventory()), (ParameterKey.HasMoreResultSets, false));
             Run(peer, OperationCode.GetBuiltInItemBusinessData);
         }

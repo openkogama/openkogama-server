@@ -19,6 +19,8 @@ public sealed class Player(PhotonPeer peer, int actor, int avatarId)
     public GameMode Mode { get; set; } = GameMode.Edit;
     public string Build { get; set; } = Kogama.Protocols.ClientProtocols.ServerVersion;
     public string? Unity { get; set; }
+    public bool Regama => ClientEngines.Regama(Build, Unity);
+    public bool InstantDeath { get; set; }
     public bool Browser => peer.IsWebSocket && !Reauths.Desktop(Token);
 
     public int ProfileId { get; set; } = actor;

@@ -25,7 +25,7 @@ public sealed class RequestMaterials(Session session) : IOperationHandler
 
         PhotonDictionary list = PhotonDictionary.Untyped();
 
-        foreach (Material material in ClientContent.Materials(peer, session.For(peer)?.Build))
+        foreach (Material material in session.For(peer) is { Regama: true } regama ? ClientContent.Regama(regama.InstantDeath) : ClientContent.Materials(peer, session.For(peer)?.Build))
         {
             PhotonDictionary entry = PhotonDictionary.Untyped();
             entry.Add((byte)DBQueryKey.MaterialName, material.Name);

@@ -28,7 +28,7 @@ public static class RegamaFile
             foreach (string field in fields)
                 if (root.TryGetProperty(field, out JsonElement value) && Bytes(value) is byte[] data
                     && WorldSerializer.ReadExact(data, runtime: false) is Snapshot snapshot)
-                    return (name, snapshot);
+                    return (name, snapshot with { Prototypes = [.. snapshot.Prototypes.Select(Renumbered)] });
             return null;
         }
         catch (JsonException)
@@ -36,6 +36,9 @@ public static class RegamaFile
             return null;
         }
     }
+
+    static Prototype Renumbered(Prototype prototype) =>
+        new(prototype.Id, prototype.Scale, prototype.AuthorId, prototype.Cubes.WithMaterials(material => material is 59 or 60 ? (byte)(material + 10) : material));
 
     static byte[]? Bytes(JsonElement value) => value.ValueKind switch
     {

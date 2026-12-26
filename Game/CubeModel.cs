@@ -99,6 +99,15 @@ public sealed class CubeModel
         return copy;
     }
 
+    public CubeModel WithMaterials(Func<byte, byte> change)
+    {
+        var copy = new CubeModel();
+        lock (_sync)
+            foreach (var (position, cube) in _cubes)
+                copy._cubes[position] = [.. cube[..^Materials(cube).Length], .. Materials(cube).Select(change)];
+        return copy;
+    }
+
     public static CubeModel FromBytes(byte[] data, int maxCubes = int.MaxValue)
     {
         var model = new CubeModel();
