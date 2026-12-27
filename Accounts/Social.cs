@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
+using OpenKogama.PublicList;
 
 namespace OpenKogama.Accounts;
 
@@ -37,6 +38,7 @@ public sealed class Social
     readonly ECDsa _key;
     readonly Func<string, int, TimeSpan, bool> _allow;
     readonly Func<string, CodeMail, Task> _send;
+    readonly Moderation _moderation = new("pictures.json", Environment.GetEnvironmentVariable("OPENKOGAMA_MODERATION_KEY") is { Length: > 0 } key ? key : null);
     readonly Presence _presence = new();
 
     public Social(AccountStore accounts, SocialStore store, ECDsa key, Func<string, int, TimeSpan, bool> allow, Func<string, CodeMail, Task> send)
@@ -72,7 +74,7 @@ public sealed class Social
             "send" => Send(account, body),
             "react" => React(account, body),
             "seen" => Seen(account, body),
-            "picture" => SetPicture(account, body),
+            "picture" => await SetPictureAsync(account, body),
             "picture/get" => Picture(body),
             "delete" => Delete(account, body),
             "report" => await ReportAsync(account, body),
@@ -336,7 +338,7 @@ public sealed class Social
         return Ok([]);
     }
 
-    Reply SetPicture(Account account, JsonObject? body)
+    async Task<Reply> SetPictureAsync(Account account, JsonObject? body)
     {
         if (!_allow("picture " + account.Id, 20, Hour)) return TooMany();
         if (Text(body, "png") is not string text)
@@ -347,7 +349,9 @@ public sealed class Social
         var png = new byte[MaxPicture];
         if (!Convert.TryFromBase64String(text, png, out int length) || !IsPicture(png.AsSpan(0, length))) return Error(400, "that picture does not work");
         png = png[..length];
-        string hash = Convert.ToHexStringLower(SHA256.HashData(png));
+        string hash = Moderation.Hash(png);
+        if (await _moderation.AllowsAsync(hash, png, $"picture of {account.Name}") is not bool allowed) return Error(503, "pictures cannot be checked right now, try again later");
+        if (!allowed) return Error(400, "that picture is not allowed");
         _store.SetPicture(account.Id, hash, png);
         TouchKnown(account.Id);
         return Ok(new JsonObject { ["picture"] = hash });

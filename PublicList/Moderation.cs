@@ -43,33 +43,41 @@ sealed class Moderation(string file, string? key)
             return _verdicts.TryGetValue(hash, out bool allowed) ? allowed : null;
     }
 
-    public void JudgeImage(string hash, byte[] image, string address) =>
-        Judge(hash, $"thumbnail of {address}", new JsonObject
-        {
-            ["type"] = "image_url",
-            ["image_url"] = new JsonObject { ["url"] = $"data:{Type(image)};base64,{Convert.ToBase64String(image)}" },
-        }, ImageBlocks);
+    public void JudgeImage(string hash, byte[] image, string address) => _ = Judge(hash, $"thumbnail of {address}", Input(image), ImageBlocks);
+
+    public async Task<bool?> AllowsAsync(string hash, byte[] image, string what)
+    {
+        if (!On) return true;
+        await Judge(hash, what, Input(image), ImageBlocks);
+        return Verdict(hash);
+    }
+
+    static JsonObject Input(byte[] image) => new()
+    {
+        ["type"] = "image_url",
+        ["image_url"] = new JsonObject { ["url"] = $"data:{Type(image)};base64,{Convert.ToBase64String(image)}" },
+    };
 
     public void JudgeTitle(string title, string address)
     {
         if (title.Length > 0)
-            Judge(TitleHash(title), $"title \"{title}\" of {address}", new JsonObject { ["type"] = "text", ["text"] = title }, TitleBlocks);
+            _ = Judge(TitleHash(title), $"title \"{title}\" of {address}", new JsonObject { ["type"] = "text", ["text"] = title }, TitleBlocks);
     }
 
     public void JudgeText(string text, string what)
     {
         if (text.Length > 0)
-            Judge(TitleHash(text), what, new JsonObject { ["type"] = "text", ["text"] = text }, TitleBlocks);
+            _ = Judge(TitleHash(text), what, new JsonObject { ["type"] = "text", ["text"] = text }, TitleBlocks);
     }
 
-    void Judge(string hash, string what, JsonObject input, string[] blocks)
+    Task Judge(string hash, string what, JsonObject input, string[] blocks)
     {
         if (key is null)
-            return;
+            return Task.CompletedTask;
         lock (_sync)
             if (_verdicts.ContainsKey(hash) || DateTime.UtcNow < _pausedUntil || _asking.Count >= MaxWaiting || !_asking.Add(hash))
-                return;
-        _ = Task.Run(async () =>
+                return Task.CompletedTask;
+        return Task.Run(async () =>
         {
             await _one.WaitAsync();
             try
