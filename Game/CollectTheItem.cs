@@ -8,6 +8,8 @@ public static class CollectTheItem
 {
     const string OriginalKey = "OriginalId";
     const string ActiveKey = "isActive";
+    // The game starts to blink a dropped item 3 seconds after the drop.
+    const int DroppedLifetimeMs = 10_000;
 
     public static bool IsTemporary(WorldObject instance) => instance.Runtime.Exists(pair => pair.Key == OriginalKey);
 
@@ -21,10 +23,16 @@ public static class CollectTheItem
             return;
         }
 
-        session.World.Remove(instance.Id);
+        RemoveDropped(session, instance.Id);
+    }
+
+    static void RemoveDropped(Session session, int id)
+    {
+        if (session.World.Find(id) is not { Type: WorldObjectType.CollectTheItemCollectableInstance } instance || !IsTemporary(instance)) return;
+        session.World.Remove(id);
         var unregister = new EventData((byte)EventCode.UnregisterWorldObject)
         {
-            Parameters = { [(byte)ParameterKey.WorldObjectID] = instance.Id },
+            Parameters = { [(byte)ParameterKey.WorldObjectID] = id },
         };
         foreach (Player player in session.Players)
             player.Peer.Send(unregister);
@@ -85,6 +93,7 @@ public static class CollectTheItem
             root.Rotation = rotation;
             root.SetRuntime(OriginalKey, PackedType.Int32, originalId);
         });
+        _ = Task.Delay(DroppedLifetimeMs).ContinueWith(_ => RemoveDropped(session, clone.Id));
         return session.World.Find(clone.Id);
     }
 

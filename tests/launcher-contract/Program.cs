@@ -258,6 +258,42 @@ try
     Check(!AntiCheat.Allows(play, null, register) && !AntiCheat.Allows(play, null, remove) && AntiCheat.Allows(build, null, register),
         "a play session refuses what only the editor does");
     Check(terrain.Find(claimed.Id)?.Owner is null, "a play session starts with nobody owning what the editor left behind");
+    var hand = (OpenKogama.Photon.PhotonPeer)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(OpenKogama.Photon.PhotonPeer));
+    int Edits(Session session, int prototype) => Enumerable.Repeat(new Player(hand, 1, -1), 1000).Count(player => AntiCheat.Allows(session, player, Request(OpenKogama.Kogama.OperationCode.UpdatePrototype,
+        (OpenKogama.Kogama.ParameterKey.WorldInventoryID, prototype), (OpenKogama.Kogama.ParameterKey.WorldInventoryData, Cubes(24)))));
+    Check(Edits(build, fineId) == 1000 && Edits(play, fineId) == 300, "a big model imported in the editor keeps all its cubes, in play the cube gun cannot flood the terrain");
+    var wired = new OpenKogama.World.GameWorld();
+    int wiredRoot = wired.NewObjectId();
+    wired.Add(new OpenKogama.World.WorldObject { Id = wiredRoot, Type = OpenKogama.World.WorldObjectType.Group });
+    int Wire(OpenKogama.World.WorldObjectType type, int from, params (string Key, OpenKogama.World.PackedType Type, object Value)[] data)
+    {
+        var obj = new OpenKogama.World.WorldObject { Id = wired.NewObjectId(), ParentId = wiredRoot, Type = type, Data = [.. data] };
+        wired.Add(obj);
+        if (from >= 0) wired.AddLink(from, obj.Id, false);
+        return obj.Id;
+    }
+    (string, OpenKogama.World.PackedType, object) Setting(string key, object value) =>
+        (key, value is bool ? OpenKogama.World.PackedType.Bool : value is float ? OpenKogama.World.PackedType.Single : OpenKogama.World.PackedType.Int32, value);
+    int lever = Wire(OpenKogama.World.WorldObjectType.UseLever, -1, Setting("beginActivated", false));
+    int toggled = Wire(OpenKogama.World.WorldObjectType.ToggleBox, lever, Setting("state", false), Setting("once", false));
+    int counting = Wire(OpenKogama.World.WorldObjectType.CountingCube, lever, Setting("startingValue", 5), Setting("reset", true));
+    int timing = Wire(OpenKogama.World.WorldObjectType.TimeTrigger, lever, Setting("state", 0), Setting("time", 60f), Setting("duration", 1f), Setting("once", false));
+    int shows = Wire(OpenKogama.World.WorldObjectType.ModelToggle, toggled);
+    int hides = Wire(OpenKogama.World.WorldObjectType.ModelToggle, Wire(OpenKogama.World.WorldObjectType.Negate, toggled));
+    int always = Wire(OpenKogama.World.WorldObjectType.ModelToggle, -1);
+    var mechanism = new Session(wired, null, "logic", play: true);
+    mechanism.Logic.Evaluate();
+    Check(mechanism.Logic.HiddenModels().SequenceEqual([shows]) && mechanism.Logic.States()[toggled].Value is false && mechanism.Logic.States()[counting].Value is 5
+        && mechanism.Logic.States()[timing].Value is -1 && mechanism.Logic.States()[lever].Value is false, "a mechanism that nobody touched starts the same for everyone");
+    mechanism.Triggers.Switch(lever, true, false);
+    mechanism.Logic.Evaluate();
+    var pulled = mechanism.Logic.States();
+    Check(pulled[lever].Value is true && pulled[toggled].Value is false && pulled[counting].Value is 5 && pulled[timing].Value is int counted and >= 0 and < 60000 && mechanism.Logic.HiddenModels().SequenceEqual([hides]),
+        "who joins while a lever is on gets values that its first frame turns into the state of the others");
+    mechanism.Triggers.Switch(lever, false, false);
+    mechanism.Logic.Evaluate();
+    Check(mechanism.Logic.States()[toggled].Value is true && mechanism.Logic.States()[counting].Value is 4 && mechanism.Logic.States()[lever].Value is false,
+        "a toggle and a counter keep their state for those who join later");
     var tree = new OpenKogama.World.GameWorld();
     var top = new OpenKogama.World.WorldObject { Id = tree.NewObjectId(), Type = OpenKogama.World.WorldObjectType.Group };
     var group = new OpenKogama.World.WorldObject { Id = tree.NewObjectId(), ParentId = top.Id, Type = OpenKogama.World.WorldObjectType.Group };

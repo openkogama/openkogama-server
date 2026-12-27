@@ -128,6 +128,7 @@ public sealed class Player(PhotonPeer peer, int actor, int avatarId)
     public bool ServerExperience => peer.Translator is Kogama.Protocols.OperationRemap remap && remap.Knows(Kogama.EventCode.XPReward);
     public bool SpawnRoles => peer.Translator is Kogama.Protocols.OperationRemap remap && remap.Knows(Kogama.EventCode.SetupUserPlayMode);
     public DateTime? PlayingSince { get; set; }
+    public HashSet<int>? JoinedOn { get; set; }
 
     public StreamingAssetCatalog Streaming => ClientContent.Streaming(peer, this);
 

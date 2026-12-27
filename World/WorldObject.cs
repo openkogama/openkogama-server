@@ -23,6 +23,13 @@ public sealed class WorldObject
         Runtime.Add((key, type, value));
     }
 
+    public WorldObject WithRuntime(string key, PackedType type, object value)
+    {
+        var copy = (WorldObject)MemberwiseClone();
+        copy.Runtime = [.. Runtime.Where(pair => pair.Key != key), (key, type, value)];
+        return copy;
+    }
+
     public int? PrototypeId =>
         Data.FirstOrDefault(pair => pair.Key == "protoTypeID").Value as int?;
 }

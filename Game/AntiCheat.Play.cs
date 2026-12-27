@@ -73,7 +73,7 @@ public static partial class AntiCheat
     {
         var code = (OperationCode)request.OperationCode;
         if (code == OperationCode.RuntimeEvent) return RuntimeEvent(session, player, request[(byte)ParameterKey.Data] as byte[]);
-        if (code == OperationCode.UpdatePrototype && EditFloods(player)) return false;
+        if (code == OperationCode.UpdatePrototype && EditFloods(session, player)) return false;
         if (!Build || !session.Play) return true;
         if (EditorOnly.Contains(code)) return false;
         if (OwnObjects.Contains(code))
@@ -108,13 +108,13 @@ public static partial class AntiCheat
 
     public static bool Allows(Session session, Player? player, Op2012 code, OperationRequest request)
     {
-        if (code is Op2012.UpdatePrototype or Op2012.UpdateTerrain && EditFloods(player)) return false;
+        if (code is Op2012.UpdatePrototype or Op2012.UpdateTerrain && EditFloods(session, player)) return false;
         if (!Build || !session.Play) return true;
         if (EditorOnly2012.Contains(code)) return false;
         return !OwnObjects2012.Contains(code) || player is not null && Mine(session, player, Convert.ToInt32(request[(byte)Key2012.WorldObjectID]));
     }
 
-    static bool EditFloods(Player? player) => Spam && player is not null && Floods(Edits.GetOrCreateValue(player), MaxEdits, EditWindowMs);
+    static bool EditFloods(Session session, Player? player) => Spam && session.Play && player is not null && Floods(Edits.GetOrCreateValue(player), MaxEdits, EditWindowMs);
 
     public static bool Registers(Session session, WorldObject obj) => !Build || !session.Play || obj.Type == WorldObjectType.Avatar;
 

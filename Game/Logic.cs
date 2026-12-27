@@ -43,6 +43,7 @@ public sealed class Logic(Session session)
     readonly Dictionary<int, bool> _inputs = [];
     readonly Dictionary<int, bool> _timerOutputs = [];
     readonly Dictionary<int, int> _timerVersions = [];
+    readonly Dictionary<int, long> _timerStarts = [];
     readonly Dictionary<int, (int Start, int Value)> _counts = [];
     readonly Dictionary<int, bool> _pulses = [];
     readonly Dictionary<int, Driver> _drivers = [];
@@ -108,8 +109,19 @@ public sealed class Logic(Session session)
             return;
         }
 
+        // These games show every hidden model while they join, and look at it again only when its logic is reset.
+        if (session.Play && !player.Legacy)
+            foreach (int id in HiddenModels())
+                player.Peer.Send(new EventData((byte)EventCode.ResetLogicChunk) { Parameters = { [(byte)ParameterKey.WorldObjectID] = id } });
+
         foreach (WorldObject obj in session.World.LogicGraph().Objects)
         {
+            if (obj.Type is WorldObjectType.PressurePlate or WorldObjectType.TriggerCube && session.Triggers.IsPressed(obj.Id))
+            {
+                player.Peer.Send(StayEvent(obj.Id, player.Actor, true));
+                continue;
+            }
+
             if (obj.Type == WorldObjectType.CountingCube)
             {
                 player.Peer.Send(CountEvent(obj.Id, Count(obj)));
@@ -139,21 +151,92 @@ public sealed class Logic(Session session)
         }
     }
 
+    public List<int> HiddenModels()
+    {
+        lock (_sync)
+        {
+            Graph graph = GraphFor();
+            bool[] inputs = Propagate(graph);
+            return [.. Enumerable.Range(0, graph.Nodes.Length)
+                .Where(index => graph.Nodes[index].Type == WorldObjectType.ModelToggle && graph.Sources[index].Length > 0 && !inputs[index])
+                .Select(index => graph.Nodes[index].Id)];
+        }
+    }
+
+    // A game with logic frames runs the logic by itself, so one that joins later has to start from where the others are.
+    public Snapshot Current(Snapshot snapshot, Player player)
+    {
+        if (DataChanged is not null || !player.LogicFrames) return snapshot;
+        var changes = States();
+        player.JoinedOn = [.. changes.Where(change => change.Value is { Key: LeverKey or PlateKey, Value: true }).Select(change => change.Key)];
+        return changes.Count == 0 ? snapshot : snapshot with
+        {
+            Objects = [.. snapshot.Objects.Select(obj => changes.TryGetValue(obj.Id, out var change) ? obj.WithRuntime(change.Key, change.Type, change.Value) : obj)],
+        };
+    }
+
+    public Dictionary<int, (string Key, PackedType Type, object Value)> States()
+    {
+        var states = new Dictionary<int, (string Key, PackedType Type, object Value)>();
+        lock (_sync)
+        {
+            Graph graph = GraphFor();
+            bool[] inputs = Propagate(graph);
+            for (int index = 0; index < graph.Nodes.Length; index++)
+                if (session.World.Find(graph.Nodes[index].Id) is WorldObject obj && Current(obj, inputs[index]) is { } state)
+                    states[obj.Id] = state;
+        }
+        return states;
+    }
+
+    const string LeverKey = "a", PlateKey = "triggerBoxState";
+
+    // The first frame of a game counts an input that is on as one that was just switched on, which these values make up for.
+    (string Key, PackedType Type, object Value)? Current(WorldObject obj, bool input)
+    {
+        switch (obj.Type)
+        {
+            case WorldObjectType.UseLever:
+                return (LeverKey, PackedType.Bool, session.Triggers.IsOn(obj.Id, StartsOn(obj)));
+            case WorldObjectType.PressurePlate or WorldObjectType.TriggerCube:
+                return (PlateKey, PackedType.Bool, session.Triggers.IsPressed(obj.Id));
+            case WorldObjectType.ToggleBox:
+                return ("toggled", PackedType.Bool, Once(obj) ? State(obj) : State(obj) != input);
+            case WorldObjectType.CountingCube:
+                int count = Count(obj);
+                bool restarts = Flag(obj, "reset");
+                return ("currentValue", PackedType.Int32, !input ? count : restarts && count == StartingValue(obj) || !restarts && count == 0 ? 0 : count + 1);
+            case WorldObjectType.TimeTrigger when !Classic(obj):
+                int length = (int)(Seconds(obj, "time") * 1000) + (int)(Seconds(obj, "duration") * 1000);
+                return ("cT", PackedType.Int32, Timer(obj) switch
+                {
+                    TimerState.Counting or TimerState.Firing => (int)Math.Clamp(_clock.ElapsedMilliseconds - _timerStarts.GetValueOrDefault(obj.Id), 0, length),
+                    _ => input ? length + 1 : -1,
+                });
+            default:
+                return null;
+        }
+    }
+
     void ResyncFrames(Player player)
     {
         Graph graph;
         lock (_sync) graph = GraphFor();
+        HashSet<int> joinedOn = player.JoinedOn ?? [];
 
         for (int index = 0; index < graph.Nodes.Length; index++)
         {
             WorldObject obj = graph.Nodes[index];
             switch (obj.Type)
             {
-                case WorldObjectType.ShootableButton or WorldObjectType.UseLever when session.Triggers.IsOn(obj.Id, StartsOn(obj)) != StartsOn(obj):
-                    player.Peer.Send(FiringEvent(obj.Id, !StartsOn(obj)));
-                    break;
-                case WorldObjectType.PressurePlate or WorldObjectType.TriggerCube when session.Triggers.IsPressed(obj.Id):
+                case WorldObjectType.ShootableButton when session.Triggers.IsOn(obj.Id, false):
                     player.Peer.Send(FiringEvent(obj.Id, true));
+                    break;
+                case WorldObjectType.UseLever when session.Triggers.IsOn(obj.Id, StartsOn(obj)) is bool on && (on != StartsOn(obj) || on != joinedOn.Contains(obj.Id)):
+                    player.Peer.Send(FiringEvent(obj.Id, on));
+                    break;
+                case WorldObjectType.PressurePlate or WorldObjectType.TriggerCube when session.Triggers.IsPressed(obj.Id) is bool pressed && (pressed || joinedOn.Contains(obj.Id)):
+                    player.Peer.Send(FiringEvent(obj.Id, pressed));
                     break;
                 case WorldObjectType.RandomBox when session.World.Find(obj.Id) is WorldObject box
                     && CurrentOutput(box) is int current && current != NoOutput && current < graph.OutputCounts[index]:
@@ -440,6 +523,7 @@ public sealed class Logic(Session session)
                 return true;
 
             case WorldObjectType.TimeTrigger when rising && Timer(obj) == TimerState.Listening:
+                _timerStarts[obj.Id] = _clock.ElapsedMilliseconds;
                 SetTimer(obj.Id, TimerState.Counting);
                 After(obj.Id, Seconds(obj, "time"), OnCounted);
                 return true;
