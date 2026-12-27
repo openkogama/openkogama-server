@@ -187,6 +187,7 @@ var legacyAssets = AssetCache.ForSet("3.x", StreamingAssets.For("3.x").Root);
 var assetSets = BundleSets.Roots.ToDictionary(set => set.Key, set => AssetCache.ForSet(set.Key, set.Value));
 foreach ((string set, string root) in BundleSets.Roots.Where(set => set.Value.Contains("/kogama_assets_u5/")))
     assetSets[set + BundleSets.WebGL] = AssetCache.ForSet(set + BundleSets.WebGL, BundleSets.WebGLRoot(root));
+assetSets[BundleSets.Regama] = AssetCache.ForSet(BundleSets.Regama, BundleSets.RegamaRoot);
 if (streaming.WebGLRoot is string legacyWebGL)
     assetSets[BundleSets.Legacy + BundleSets.WebGL] = AssetCache.ForSet(BundleSets.Legacy + BundleSets.WebGL, legacyWebGL);
 _ = Task.Run(() => assets.PrefetchAsync(streaming.Assets.Select(asset => asset.Path)));

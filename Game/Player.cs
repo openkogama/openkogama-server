@@ -20,7 +20,8 @@ public sealed class Player(PhotonPeer peer, int actor, int avatarId)
     public string Build { get; set; } = Kogama.Protocols.ClientProtocols.ServerVersion;
     public string? Unity { get; set; }
     public bool Regama => ClientEngines.Regama(Build, Unity);
-    public bool InstantDeath { get; set; }
+    public bool RecentRegama { get; set; }
+    public IReadOnlyList<Item> RegamaItems => Regama ? Items.ForRegama(RecentRegama) : [];
     public bool Browser => peer.IsWebSocket && !Reauths.Desktop(Token);
 
     public int ProfileId { get; set; } = actor;
@@ -128,9 +129,9 @@ public sealed class Player(PhotonPeer peer, int actor, int avatarId)
     public bool SpawnRoles => peer.Translator is Kogama.Protocols.OperationRemap remap && remap.Knows(Kogama.EventCode.SetupUserPlayMode);
     public DateTime? PlayingSince { get; set; }
 
-    public StreamingAssetCatalog Streaming => ClientContent.Streaming(peer, Build);
+    public StreamingAssetCatalog Streaming => ClientContent.Streaming(peer, this);
 
-    public object WorldFormat => (LinkState, ObjectLinkState, ModernAccessories, SpawnRoles, Streaming);
+    public object WorldFormat => (LinkState, ObjectLinkState, ModernAccessories, SpawnRoles, Streaming, Regama);
 
     public bool Silver => peer.Translator is not Kogama.Protocols.OperationRemap remap || remap.Knows(Kogama.ParameterKey.SilverAmount);
 
@@ -176,6 +177,7 @@ public sealed class Player(PhotonPeer peer, int actor, int avatarId)
         if (Legacy) snapshot = snapshot with { Objects = [.. snapshot.Objects.Select(Named)] };
         if (peer.Translator is Kogama.Protocols.OperationRemap && Kogama.Protocols.ProtocolTable.For(ClientVersion).StateTypes is { Count: > 0 } types)
             snapshot = snapshot with { Objects = [.. snapshot.Objects.Select(obj => World.LegacyWorld.Retyped(obj, types))] };
+        if (peer.Translator is RegamaTranslator) snapshot = RegamaTranslator.ForClient(snapshot);
         return World.WorldSerializer.Write(snapshot, linkState: LinkState, objectLinkState: ObjectLinkState, events: !package);
     }
 
@@ -252,8 +254,9 @@ public sealed class Player(PhotonPeer peer, int actor, int avatarId)
 
     public bool Knows(World.Snapshot snapshot)
     {
-        if (peer.Translator is Kogama.Protocols.LegacyTranslator) return true;
-        var table = Kogama.Protocols.ProtocolTable.For(ClientVersion);
-        return snapshot.Objects.All(obj => Items.KnownBy(obj, table));
+        return peer.Translator is Kogama.Protocols.LegacyTranslator || snapshot.Objects.All(Knows);
     }
+
+    public bool Knows(World.WorldObject obj) =>
+        Regama && RecentRegama && obj.Type == World.WorldObjectType.ModelTransparency || Items.KnownBy(obj, Kogama.Protocols.ProtocolTable.For(ClientVersion));
 }

@@ -11,6 +11,7 @@ public static class RuntimeDefaults
                 obj.Runtime.Add((key, type, value));
         if (obj.Type == WorldObjectType.ModelToggle && !obj.Data.Exists(pair => pair.Key == "showOutline"))
             obj.Data.Add(("showOutline", PackedType.Bool, true));
+        TintBox.Complete(obj);
         if (obj.Scale.All(axis => axis == 0f))
             obj.Scale = [1f, 1f, 1f];
     }

@@ -112,7 +112,7 @@ public sealed class GetNextGameBatch(Session session) : IOperationHandler
         }
         if (native)
         {
-            snapshot = LegacyWorld.KnownItems(snapshot, Kogama.Protocols.ProtocolTable.For(me.ClientVersion), out int dropped);
+            snapshot = LegacyWorld.KnownItems(snapshot, me.Knows, out int dropped);
             if (dropped > 0) Console.WriteLine($"peer {peer.Id}: hid {dropped} unsupported or broken objects");
         }
         deliver(me.WorldData(session.Theme.ForPlayer(snapshot, me)));

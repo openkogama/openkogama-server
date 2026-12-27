@@ -41,6 +41,9 @@ public static class Items
     public static ItemCatalog Catalog => For(CatalogFile);
     static readonly Lazy<ItemCatalog> RegamaItems = new(() => For("regama"));
     public static ItemCatalog Regama => RegamaItems.Value;
+    const int TintBoxItem = 901;
+
+    public static IReadOnlyList<Item> ForRegama(bool recent) => recent ? Regama.Items : [.. Regama.Items.Where(item => item.Id != TintBoxItem)];
 
     public static ItemCatalog ForClient(string clientVersion)
     {

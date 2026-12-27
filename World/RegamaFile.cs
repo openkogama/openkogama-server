@@ -28,7 +28,7 @@ public static class RegamaFile
             foreach (string field in fields)
                 if (root.TryGetProperty(field, out JsonElement value) && Bytes(value) is byte[] data
                     && WorldSerializer.ReadExact(data, runtime: false) is Snapshot snapshot)
-                    return (name, snapshot with { Prototypes = [.. snapshot.Prototypes.Select(Renumbered)] });
+                    return (name, Renumbered(snapshot));
             return null;
         }
         catch (JsonException)
@@ -37,8 +37,21 @@ public static class RegamaFile
         }
     }
 
+    static Snapshot Renumbered(Snapshot snapshot)
+    {
+        foreach (WorldObject obj in snapshot.Objects.Where(obj => (int)obj.Type == TintBox.RegamaType))
+            obj.Type = WorldObjectType.ModelTransparency;
+        foreach (WorldObject emitter in snapshot.Objects.Where(obj => obj.Type == WorldObjectType.SoundEmitter))
+        {
+            int url = emitter.Data.FindIndex(pair => pair.Key == "url");
+            if (url >= 0 && emitter.Data[url].Value is string path && Game.StreamingAssets.FindSound(path) is { } sound)
+                emitter.Data[url] = ("url", PackedType.String, sound.Path);
+        }
+        return snapshot with { Prototypes = [.. snapshot.Prototypes.Select(Renumbered)] };
+    }
+
     static Prototype Renumbered(Prototype prototype) =>
-        new(prototype.Id, prototype.Scale, prototype.AuthorId, prototype.Cubes.WithMaterials(material => material is 59 or 60 ? (byte)(material + 10) : material));
+        new(prototype.Id, prototype.Scale, prototype.AuthorId, prototype.Cubes.WithMaterials(Game.RegamaTranslator.FromClient));
 
     static byte[]? Bytes(JsonElement value) => value.ValueKind switch
     {

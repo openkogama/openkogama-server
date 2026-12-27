@@ -562,6 +562,24 @@ public sealed class GameWorld
         return FromData(meta["GameTitle"]?.GetValue<string>() ?? "", spawn, batches, keep);
     }
 
+    bool AddMissingFineTerrain()
+    {
+        if (!HasRootGroup || FindFirst(WorldObjectType.CubeModelPrototypeTerrain) is null || FindFirst(WorldObjectType.CubeModelTerrainFineGrained) is not null) return false;
+
+        int prototype = NewPrototypeId();
+        Add(new Prototype(prototype, 1f, -1, new Game.CubeModel()));
+        Add(new WorldObject
+        {
+            Id = NewObjectId(),
+            ParentId = RootId,
+            ItemId = -1,
+            Type = WorldObjectType.CubeModelTerrainFineGrained,
+            Position = [-1.5f, -1.5f, -1.5f],
+            Data = [("protoTypeID", PackedType.Int32, prototype)],
+        });
+        return true;
+    }
+
     public static GameWorld FromData(string name, float[]? spawn, IEnumerable<byte[]> batches, Func<WorldObject, bool>? keep = null, bool runtimeEvents = false)
     {
         var world = new GameWorld { Name = name };
@@ -616,6 +634,12 @@ public sealed class GameWorld
         {
             world.MarkChanged();
             Console.WriteLine($"dropped {extraRoots} objects placed outside the world's root");
+        }
+
+        if (world.AddMissingFineTerrain())
+        {
+            world.MarkChanged();
+            Console.WriteLine("added the fine terrain that the world was saved without");
         }
 
         int repaired = BlueprintMaps.Repair(world._objects);

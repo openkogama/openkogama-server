@@ -537,6 +537,7 @@ public sealed class WebApi
     byte[]? Original(string set, string file)
     {
         if (set == "3x") return LegacyAssets?.Get(file);
+        if (set == BundleSets.Regama) return BundleSets.RegamaFile(file) is string rebuilt ? AssetSets[set].Get(rebuilt) : null;
         if (!AssetSets.ContainsKey(set)) return null;
 
         foreach (string candidate in NearestSets(set))

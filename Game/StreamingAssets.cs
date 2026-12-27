@@ -54,10 +54,14 @@ public static class StreamingAssets
     public static StreamingAsset? Find(int id) =>
         For(Accessories).Assets.Find(asset => asset.Id == id) ?? For("2015").Assets.Find(asset => asset.Id == id) ?? Content.CustomContent.Find(id);
 
-    public static StreamingAsset? FindAccessory(string path)
+    public static StreamingAsset? FindAccessory(string path) => Named(For(Accessories), path);
+
+    public static StreamingAsset? FindSound(string path) => Named(For("2015"), path);
+
+    static StreamingAsset? Named(StreamingAssetCatalog catalog, string path)
     {
         string file = System.IO.Path.GetFileNameWithoutExtension(path);
-        return file.Length == 0 ? null : For(Accessories).Assets.Find(asset =>
+        return file.Length == 0 ? null : catalog.Assets.Find(asset =>
             string.Equals(System.IO.Path.GetFileNameWithoutExtension(asset.Path), file, StringComparison.OrdinalIgnoreCase));
     }
 
@@ -80,6 +84,24 @@ public static class StreamingAssets
             return catalog;
         }
     }
+
+    static readonly Lazy<StreamingAssetCatalog> RegamaAssets = new(() => new()
+    {
+        Root = BundleSets.RegamaRoot,
+        Assets = [.. For("2015").Assets.Where(asset => BundleSets.RegamaFile(asset.Path) is not null).Select(asset => new StreamingAsset
+        {
+            Id = asset.Id,
+            Type = asset.Type,
+            Category = asset.Category,
+            Name = asset.Name,
+            Description = asset.Description,
+            Path = BundleSets.ToRegama(asset.Path),
+            RentSeconds = asset.RentSeconds,
+            Since = asset.Since,
+        })],
+    });
+
+    public static StreamingAssetCatalog Regama => RegamaAssets.Value;
 
     static int SetNumber(string set) => int.TryParse(set.TrimStart('v'), out int number) ? number : 0;
 

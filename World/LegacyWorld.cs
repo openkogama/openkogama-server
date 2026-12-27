@@ -7,10 +7,10 @@ public static class LegacyWorld
 {
     public static byte[] Convert(byte[] data, ProtocolTable client, bool runtime = true) => Convert(data, client, runtime, out _);
 
-    public static Snapshot KnownItems(Snapshot snapshot, ProtocolTable client, out int dropped)
+    public static Snapshot KnownItems(Snapshot snapshot, Func<WorldObject, bool> known, out int dropped)
     {
         var removed = WithBrokenBlueprints(snapshot.Objects, snapshot.Objects
-            .Where(obj => !Game.Items.KnownBy(obj, client))
+            .Where(obj => !known(obj))
             .Select(obj => obj.Id)
             .ToHashSet());
         dropped = removed.Count;

@@ -73,6 +73,8 @@ public sealed class SessionHost(PhotonServer server, bool mixedClients)
             request = translated;
         }
 
+        if (peer.Translator is RegamaTranslator regama) regama.Incoming(request);
+
         Entry? entry;
         lock (_sync)
         {

@@ -19,7 +19,7 @@ public sealed class SetAvatarAccessorySlot(Session session) : IOperationHandler
         float offset = AntiCheat.AccessoryOffset(request[(byte)ParameterKey.AvatarAccessoryOffset] is { } rawOffset ? Convert.ToSingle(rawOffset) : 0f);
         float scale = AntiCheat.AccessoryScale(request[(byte)ParameterKey.Scale] is { } rawScale ? Convert.ToSingle(rawScale) : 1f);
 
-        StreamingAsset? asset = ClientContent.Streaming(peer, owner?.Build).Assets.Find(asset => asset.Id == assetId);
+        StreamingAsset? asset = ClientContent.Streaming(peer, owner).Assets.Find(asset => asset.Id == assetId);
         if (asset is null)
         {
             peer.Send(new OperationResponse(request) { ReturnCode = -1 });

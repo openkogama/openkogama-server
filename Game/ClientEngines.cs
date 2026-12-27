@@ -6,7 +6,7 @@ public static class ClientEngines
 {
     static readonly ConcurrentDictionary<int, string> Launched = new();
     static readonly ConcurrentDictionary<int, string> Releases = new();
-    static readonly Version FirstInstantDeath = new(0, 0, 13);
+    static readonly Version FirstWithTintBox = new(0, 0, 13);
 
     public static void Remember(int profile, string? unity, string? regama = null)
     {
@@ -18,7 +18,7 @@ public static class ClientEngines
 
     public static string? Of(int profile) => Launched.GetValueOrDefault(profile);
 
-    public static bool HasInstantDeath(int profile) => Version.TryParse(Releases.GetValueOrDefault(profile), out Version? release) && release >= FirstInstantDeath;
+    public static bool RecentRegama(int profile) => Version.TryParse(Releases.GetValueOrDefault(profile), out Version? release) && release >= FirstWithTintBox;
 
     public static bool Regama(string? build, string? unity) =>
         Version.TryParse(build, out Version? client) && client.Major == 1 && client.Minor == 25

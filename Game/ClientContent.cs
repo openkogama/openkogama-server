@@ -7,7 +7,10 @@ public static class ClientContent
 {
     const int InstantDeath = 6;
 
-    public static StreamingAssetCatalog Streaming(PhotonPeer peer, string? build) =>
+    public static StreamingAssetCatalog Streaming(PhotonPeer peer, Player? player) =>
+        player?.Regama == true ? StreamingAssets.Regama : Streaming(peer, player?.Build);
+
+    static StreamingAssetCatalog Streaming(PhotonPeer peer, string? build) =>
         peer.Translator is not LegacyTranslator && build is not null && BundleSets.For(build) is string set
             ? StreamingAssets.ForSet(set)
             : StreamingAssets.For(Rule(peer)?.Streaming ?? "2015");
@@ -28,8 +31,8 @@ public static class ClientContent
             : materials;
     }
 
-    public static IEnumerable<Material> Regama(bool instantDeath) =>
-        Game.Materials.For("2015").Concat(Game.Materials.For("regama").Select(material => instantDeath || material.Modifier != InstantDeath ? material : material.AsLava()));
+    public static IEnumerable<Material> Regama(bool recent) =>
+        Game.Materials.For("2015").Concat(Game.Materials.For("regama").Select(material => recent || material.Modifier != InstantDeath ? material : material.AsLava()));
 
     static ProtocolTable.ContentRule? Rule(PhotonPeer peer) => (peer.Translator as LegacyTranslator)?.Content;
 }

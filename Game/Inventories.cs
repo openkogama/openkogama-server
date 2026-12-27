@@ -14,10 +14,10 @@ public static class Inventories
 
     public static void SetSlots(int profile, Dictionary<int, int> slots) => Stores.Profiles.SetSlots(profile, slots);
 
-    public static List<(Item Item, int Slot, bool BuiltIn)> WithSlots(int profile, string version = Kogama.Protocols.ClientProtocols.ServerVersion, bool regama = false)
+    public static List<(Item Item, int Slot, bool BuiltIn)> WithSlots(int profile, string version = Kogama.Protocols.ClientProtocols.ServerVersion, IReadOnlyList<Item>? regama = null)
     {
         Dictionary<int, int> slots = Stores.Profiles.Slots(profile);
-        List<Item> builtIn = regama ? [.. Items.ForClient(version).Items, .. Items.Regama.Items] : Items.ForClient(version).Items;
+        List<Item> builtIn = [.. Items.ForClient(version).Items, .. regama ?? []];
         List<Item> all = [.. builtIn, .. Stores.Profiles.Items(profile).Where(item => !ItemFiles.IsItem(item) || Items.SupportedBy(item, version))];
         var taken = all.GroupBy(item => item.Category).ToDictionary(
             group => group.Key,

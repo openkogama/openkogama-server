@@ -108,6 +108,30 @@ public sealed class CubeModel
         return copy;
     }
 
+    public bool HasMaterial(Func<byte, bool> match)
+    {
+        lock (_sync)
+            foreach (byte[] cube in _cubes.Values)
+                for (int i = (cube[0] & DefaultCorners) != 0 ? 1 : 9; i < cube.Length; i++)
+                    if (match(cube[i])) return true;
+        return false;
+    }
+
+    public static byte[] WithMaterials(byte[] changes, Func<byte, byte> change)
+    {
+        byte[] result = [.. changes];
+        int offset = 0;
+        while (offset < changes.Length)
+        {
+            var action = (CubeAction)changes[offset];
+            offset += 7;
+            if (action is not (CubeAction.Added or CubeAction.FaceChanged or CubeAction.CornersChangedDone)) continue;
+            int materials = Materials(ReadCube(changes, ref offset)).Length;
+            for (int i = offset - materials; i < offset; i++) result[i] = change(changes[i]);
+        }
+        return result;
+    }
+
     public static CubeModel FromBytes(byte[] data, int maxCubes = int.MaxValue)
     {
         var model = new CubeModel();

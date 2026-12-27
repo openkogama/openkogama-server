@@ -18,6 +18,25 @@ public static class BundleSets
 
     public static string FileOf(string file) => Loaded.Renamed?.GetValueOrDefault(file) ?? file;
 
+    public const string Regama = "regama";
+
+    sealed record Rebuilt(string Root, Dictionary<string, string> Files);
+
+    static readonly Rebuilt RegamaBundles = JsonSerializer.Deserialize<Rebuilt>(
+        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "data", "streaming", "regama.json")),
+        new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+
+    public static string RegamaRoot => RegamaBundles.Root;
+
+    public static string? RegamaFile(string file) => RegamaBundles.Files.GetValueOrDefault(FromRegama(file));
+
+    // Unity caches bundles by their file name alone, so those of another engine need names of their own.
+    const string Extension = ".unity3d", RebuiltExtension = "-u6" + Extension;
+
+    public static string ToRegama(string file) => RegamaBundles.Files.ContainsKey(file) ? file[..^Extension.Length] + RebuiltExtension : file;
+
+    public static string FromRegama(string file) => file.EndsWith(RebuiltExtension, StringComparison.Ordinal) ? file[..^RebuiltExtension.Length] + Extension : file;
+
     public static string? For(string build, string? unity = null)
     {
         if (Loaded.Builds.TryGetValue(build, out string? exact)) return exact;
@@ -51,6 +70,7 @@ public static class BundleSets
     public static string Url(string build, bool webgl = false, string? unity = null, string? root = null)
     {
         root ??= SessionLocator.PublicUrl;
+        if (ClientEngines.Regama(build, unity)) return $"{root}/bundles-{Regama}/";
         return For(build, unity) is string set ? $"{root}/bundles-{set}{(webgl ? WebGL : "")}/"
             : webgl ? $"{root}/bundles-{Legacy}{WebGL}/" : $"{root}/bundles/";
     }

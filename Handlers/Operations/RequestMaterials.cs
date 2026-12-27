@@ -25,7 +25,7 @@ public sealed class RequestMaterials(Session session) : IOperationHandler
 
         PhotonDictionary list = PhotonDictionary.Untyped();
 
-        foreach (Material material in session.For(peer) is { Regama: true } regama ? ClientContent.Regama(regama.InstantDeath) : ClientContent.Materials(peer, session.For(peer)?.Build))
+        foreach (Material material in session.For(peer) is { } regama && peer.Translator is RegamaTranslator ? ClientContent.Regama(regama.RecentRegama) : ClientContent.Materials(peer, session.For(peer)?.Build))
         {
             PhotonDictionary entry = PhotonDictionary.Untyped();
             entry.Add((byte)DBQueryKey.MaterialName, material.Name);
@@ -38,7 +38,7 @@ public sealed class RequestMaterials(Session session) : IOperationHandler
             entry.Add((byte)DBQueryKey.MaterialUnlockPriceSilver, material.PriceSilver);
             entry.Add((byte)DBQueryKey.MaterialUnlocked, true);
             entry.Add((byte)DBQueryKey.MaterialPhysicalProperties, material.Physical);
-            list.Add((byte)material.Id, entry);
+            list.Add(peer.Translator is RegamaTranslator ? RegamaTranslator.ToClient((byte)material.Id) : (byte)material.Id, entry);
         }
 
         OperationResponse response = new(request)

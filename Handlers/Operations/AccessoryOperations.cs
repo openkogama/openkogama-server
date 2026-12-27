@@ -20,7 +20,7 @@ public sealed class RequestAccessoryData(Session session) : IOperationHandler
 
     public void Handle(PhotonPeer peer, OperationRequest request)
     {
-        var accessories = ClientContent.Streaming(peer, session.For(peer)?.Build).Assets.Where(asset => asset.Type == AccessoryAsset).ToList();
+        var accessories = ClientContent.Streaming(peer, session.For(peer)).Assets.Where(asset => asset.Type == AccessoryAsset).ToList();
         bool shortNames = session.For(peer)?.AccessoryQueries == true;
         var shop = new
         {

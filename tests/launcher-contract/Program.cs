@@ -123,12 +123,53 @@ try
         "a windows game that joins through websockets is told apart from one in a browser");
     Check(ClientEngines.Regama("1.25.12.280", "6000.4.10f1") && !ClientEngines.Regama("1.25.12.280", "5.1.1f1")
         && !ClientEngines.Regama("3.5.25", "6000.2.7f2") && !ClientEngines.Regama("1.25.12.280", null), "regama's new client is told apart from kogama");
-    Check(Materials.For("2015").Concat(Materials.For("regama")).Select(material => material.Id).SequenceEqual(Enumerable.Range(0, 71)),
-        "regama's client numbers materials by their order, so none may be missing");
+    Check(ClientContent.Regama(true).Select(material => (int)RegamaTranslator.ToClient((byte)material.Id)).SequenceEqual(Enumerable.Range(0, 61)),
+        "regama's client gets its own 61 materials, which it numbers by their order");
+    Check(Enumerable.Range(0, 61).All(material => RegamaTranslator.ToClient(RegamaTranslator.FromClient((byte)material)) == material)
+        && Enumerable.Range(59, 12).All(material => RegamaTranslator.ToClient((byte)material) < 61), "every material of a world has one that regama can draw");
+    var regamaEdit = new List<byte>();
+    CubeModel.AppendDeleted(regamaEdit, 1, 1, 1);
+    CubeModel.AppendAdded(regamaEdit, 2, 0, 0, 60);
+    CubeModel.AppendAdded(regamaEdit, 3, 0, 0, [0, 0, 0, 0, 0, 0, 0, 0], [59, 1, 2, 3, 4, 60]);
+    var regamaCubes = CubeModel.Changes(CubeModel.WithMaterials([.. regamaEdit], RegamaTranslator.FromClient));
+    Check(regamaCubes is [{ Cube: null }, { X: 2, Cube: { } one }, { X: 3, Cube: { } six }] && CubeModel.Materials(one).SequenceEqual(new byte[] { 70 })
+        && CubeModel.Materials(six).SequenceEqual(new byte[] { 69, 1, 2, 3, 4, 70 }), "cubes that regama places keep their material in the world");
     Check(ClientContent.Regama(true).Any(material => material.Path.EndsWith("func_lava02")) && !ClientContent.Regama(false).Any(material => material.Path.EndsWith("func_lava02")),
         "a regama release without the texture of instant death gets another one");
-    Check(Items.Regama.Items.Count > 0 && Items.Regama.Items.All(item => Items.SupportedBy(item, "1.25.12.280") && Items.Catalog.Find(item.Id) is null),
+    Check(Items.Regama.Items.Count > 0 && Items.ForRegama(false).All(item => Items.SupportedBy(item, "1.25.12.280")) && Items.Regama.Items.All(item => Items.Catalog.Find(item.Id) is null),
         "regama's own items are known to its client and have numbers of their own");
+    OpenKogama.World.WorldObject Tint(params (string Key, OpenKogama.World.PackedType Type, object Value)[] data)
+    {
+        var tint = new OpenKogama.World.WorldObject { Type = OpenKogama.World.WorldObjectType.ModelTransparency, Data = [.. data] };
+        OpenKogama.World.TintBox.Complete(tint);
+        return tint;
+    }
+    object Of(OpenKogama.World.WorldObject tint, string key) => tint.Data.Find(pair => pair.Key == key).Value;
+    var fromRegama = Tint(("color", OpenKogama.World.PackedType.SingleArray, new[] { 1f, 0f, 0f, 0.5f }));
+    var fromKogama = Tint(("alpha", OpenKogama.World.PackedType.Single, 0.25f));
+    Check(Of(fromRegama, "alpha") is 0.5f && Of(fromRegama, "tintRgb") is true && Of(fromKogama, "color") is float[] and [1f, 1f, 1f, 0.25f] && Of(fromKogama, "tintRgb") is false,
+        "the tint box of regama and the model transparency of kogama are one object with the settings of both");
+    var tintEdit = new Dictionary<object, object?> { ["alpha"] = 0.75f };
+    OpenKogama.World.TintBox.Edited(fromRegama, tintEdit);
+    Check(tintEdit["color"] is float[] and [1f, 0f, 0f, 0.75f] && tintEdit["tintRgb"] is true, "changing the transparency in kogama keeps the color from regama");
+    Check(StreamingAssets.Regama.Assets is { Count: 60 } rebuilt && rebuilt.All(asset => asset.Path.EndsWith("-u6.unity3d") && BundleSets.FromRegama(asset.Path) == StreamingAssets.For("2015").Assets.Find(known => known.Id == asset.Id)?.Path)
+        && BundleSets.Url("1.25.12.280", false, "6000.4.10f1", "http://a").TrimEnd('/') == "http://a/bundles-regama",
+        "regama's client gets the hats and sounds that exist for its engine, from a folder of their own");
+    var speaker = new OpenKogama.World.WorldObject { Id = 1, ParentId = -1, Type = OpenKogama.World.WorldObjectType.SoundEmitter,
+        Data = [("url", OpenKogama.World.PackedType.String, "ambientAudio/nature/kgm_amb_forest.unity3d")] };
+    byte[] speakers = JsonSerializer.SerializeToUtf8Bytes(new { name = "speaker", playBuffer = OpenKogama.World.WorldSerializer.Write(new OpenKogama.World.Snapshot([], [speaker], [], []), runtime: false) });
+    Check(OpenKogama.World.RegamaFile.Read(speakers, OpenKogama.World.RegamaFile.Model) is (_, { Objects: [var imported0] }) && Of(imported0, "url") is "AmbientAudio/Nature/kgm_amb_forest.unity3d",
+        "a sound of a regama map is found under the name it has here");
+    const string Forest = "AmbientAudio/Nature/kgm_amb_forest.unity3d", RebuiltForest = "AmbientAudio/Nature/kgm_amb_forest-u6.unity3d";
+    var toldRegama = new RegamaTranslator().Outgoing(new OpenKogama.Photon.EventData((byte)OpenKogama.Kogama.EventCode.UpdateWorldObjectData)
+    { Parameters = { [(byte)OpenKogama.Kogama.ParameterKey.WorldObjectData] = new Dictionary<object, object?> { ["url"] = Forest, ["name"] = "Forest" } } });
+    var fromRegamaClient = new OpenKogama.Photon.OperationRequest
+    { OperationCode = (byte)OpenKogama.Kogama.OperationCode.UpdateWorldObjectData, Parameters = { [(byte)OpenKogama.Kogama.ParameterKey.WorldObjectData] = new Dictionary<object, object?> { ["url"] = RebuiltForest } } };
+    new RegamaTranslator().Incoming(fromRegamaClient);
+    object? Told(Dictionary<byte, object?> parameters, string key) => (parameters[(byte)OpenKogama.Kogama.ParameterKey.WorldObjectData] as Dictionary<object, object?>)?[key];
+    Check(Told(toldRegama.Parameters, "url") is RebuiltForest && Told(toldRegama.Parameters, "name") is "Forest" && Told(fromRegamaClient.Parameters, "url") is Forest
+        && RegamaTranslator.ForClient(new OpenKogama.World.Snapshot([], [new() { Data = [("url", OpenKogama.World.PackedType.String, Forest)] }], [], [])).Objects[0].Data[0].Value is RebuiltForest,
+        "a world keeps the usual name of a sound while regama's client sees that of its own file");
     var planks = new OpenKogama.World.Prototype(1, 1f, 0, CubeModel.SingleCube(59));
     byte[] exported = JsonSerializer.SerializeToUtf8Bytes(new { name = "planks", playBuffer = OpenKogama.World.WorldSerializer.Write(new OpenKogama.World.Snapshot([planks], [], [], []), runtime: false) });
     Check(OpenKogama.World.RegamaFile.Read(exported, OpenKogama.World.RegamaFile.Model) is (_, { Prototypes: [var imported] })
@@ -231,6 +272,14 @@ try
     tree.Add(looped);
     Check(tree.Subtree(looped.Id).Count == 1 && tree.Subtree(top.Id).Select(obj => obj.Id).SequenceEqual([top.Id, group.Id, light.Id]),
         "an object that is its own parent is walked once and a tree is walked parents first");
+    OpenKogama.World.GameWorld started = OpenKogama.Game.Templates.Create(null);
+    foreach (OpenKogama.World.WorldObject fine in started.FindAll(OpenKogama.World.WorldObjectType.CubeModelTerrainFineGrained)) started.Remove(fine.Id);
+    OpenKogama.World.GameWorld healed = OpenKogama.World.GameWorld.FromData("regama", null, [started.ToData()]);
+    OpenKogama.World.GameWorld reread = OpenKogama.World.GameWorld.FromData("regama", null, [healed.ToData()]);
+    Check(started.FindFirst(OpenKogama.World.WorldObjectType.CubeModelTerrainFineGrained) is null
+        && healed.FindAll(OpenKogama.World.WorldObjectType.CubeModelTerrainFineGrained) is [{ PrototypeId: int added } fineTerrain] && fineTerrain.ParentId == healed.RootId
+        && healed.FindPrototype(added) is { Scale: 1f, Cubes.Count: 0 } && reread.FindAll(OpenKogama.World.WorldObjectType.CubeModelTerrainFineGrained).Count == 1,
+        "a world saved without its fine terrain, like those of regama, gets an empty one");
     Check(!OpenKogama.World.GameWorld.FromData("wiped", null, [new byte[20]]).HasRootGroup, "an emptied world has no root group, so it is neither saved nor loaded");
     OpenKogama.World.WorldObject[] windy = [.. new[] { (int)OpenKogama.World.WorldObjectType.Group, (int)OpenKogama.World.WorldObjectType.PointLight, 170 }
         .Select((type, index) => new OpenKogama.World.WorldObject { Id = index + 1, ParentId = index == 0 ? 0 : 1, Type = (OpenKogama.World.WorldObjectType)type })];
