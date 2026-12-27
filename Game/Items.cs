@@ -13,7 +13,7 @@ public sealed class Item
     public int Author { get; set; }
     public string Data { get; set; } = "";
 
-    public byte[] Bytes => Convert.FromBase64String(Data);
+    public byte[] Bytes => MoverText.Item(Convert.FromBase64String(Data));
 }
 
 public sealed class ItemCatalog

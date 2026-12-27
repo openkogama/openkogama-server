@@ -26,6 +26,7 @@ public sealed class WorldObjectData(Session session, DataChange change) : IOpera
         {
             AntiCheat.TextObject(session.World.Find(objectId), raw);
             TintBox.Edited(session.World.Find(objectId), raw);
+            MoverText.Edited(raw);
         }
         var table = (Dictionary<object, object?>)PhotonValues.Normalize(raw)!;
         if (session.World.Find(objectId) is WorldObject target

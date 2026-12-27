@@ -92,7 +92,8 @@ public sealed class BytePackerReader(byte[] data)
             {
                 string key = ReadString();
                 var type = (PackedType)ReadByte();
-                pairs.Add((key, type, ReadValue(type)));
+                object value = ReadValue(type);
+                pairs.Add((key, type, value is string text ? MoverText.Portable(key, text) : value));
             }
 
             return pairs;

@@ -258,6 +258,18 @@ try
     Check(!AntiCheat.Allows(play, null, register) && !AntiCheat.Allows(play, null, remove) && AntiCheat.Allows(build, null, register),
         "a play session refuses what only the editor does");
     Check(terrain.Find(claimed.Id)?.Owner is null, "a play session starts with nobody owning what the editor left behind");
+    var polish = System.Globalization.CultureInfo.GetCultureInfo("pl-PL");
+    float[] Reads(string text, System.Globalization.CultureInfo culture) => [.. text.Split(' ').Select(part => float.Parse(part, culture))];
+    string[] directions = ["0.04966207 0 2.999589", "0,04966207 0 2,999589", "-1.5E-05 -0.25 12", "1 0 0"];
+    Check(directions.Select(text => OpenKogama.World.MoverText.Portable("Velocity", text)).All(text => text.IndexOfAny(['.', ',']) < 0 && Reads(text, polish).SequenceEqual(Reads(text, System.Globalization.CultureInfo.InvariantCulture)))
+        && Reads(OpenKogama.World.MoverText.Portable("Velocity", directions[1]), polish).SequenceEqual([0.04966207f, 0f, 2.999589f])
+        && Reads(OpenKogama.World.MoverText.Portable("Velocity", directions[2]), polish).SequenceEqual([-1.5E-05f, -0.25f, 12f])
+        && OpenKogama.World.MoverText.Portable("text", "a, b. c") == "a, b. c", "the speed of a mover reads the same with a decimal comma and a decimal point");
+    static IEnumerable<string> Texts(List<(string Key, OpenKogama.World.PackedType Type, object Value)> pairs) =>
+        pairs.SelectMany(pair => pair.Value is List<(string, OpenKogama.World.PackedType, object)> inner ? Texts(inner) : pair is { Key: "Velocity", Value: string text } ? [text] : []);
+    byte[] platform = Items.Catalog.Find(805)!.Bytes;
+    Check(platform.AsSpan().IndexOf("0.04966207"u8) < 0 && OpenKogama.World.WorldSerializer.Read(platform, runtime: false).Objects.SelectMany(obj => Texts(obj.Data)).Any(text => Reads(text, polish)[2] == 2.999589f),
+        "the movable platform of the inventory opens on every computer");
     var hand = (OpenKogama.Photon.PhotonPeer)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(OpenKogama.Photon.PhotonPeer));
     int Edits(Session session, int prototype) => Enumerable.Repeat(new Player(hand, 1, -1), 1000).Count(player => AntiCheat.Allows(session, player, Request(OpenKogama.Kogama.OperationCode.UpdatePrototype,
         (OpenKogama.Kogama.ParameterKey.WorldInventoryID, prototype), (OpenKogama.Kogama.ParameterKey.WorldInventoryData, Cubes(24)))));

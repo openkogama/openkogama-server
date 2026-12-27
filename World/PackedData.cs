@@ -61,7 +61,7 @@ public static class PackedData
         bool flag => (key.ToString()!, PackedType.Bool, flag),
         byte number => (key.ToString()!, PackedType.Byte, number),
         long number => (key.ToString()!, PackedType.Int64, number),
-        string text => (key.ToString()!, PackedType.String, text),
+        string text => (key.ToString()!, PackedType.String, MoverText.Portable(key.ToString()!, text)),
         int[] numbers => (key.ToString()!, previous == PackedType.Int32HashtableKeysOnly ? PackedType.Int32HashtableKeysOnly : PackedType.Int32Array, numbers),
         float[] numbers => (key.ToString()!, PackedType.SingleArray, numbers),
         bool[] flags => (key.ToString()!, PackedType.BoolArray, flags),
