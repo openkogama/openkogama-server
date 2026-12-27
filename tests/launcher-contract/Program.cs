@@ -25,6 +25,7 @@ var worlds = new TestWorlds();
 Stores.Worlds = worlds;
 Stores.Images = new TestImages();
 string image = Path.Combine(Path.GetTempPath(), "openkogama-contract-" + Guid.NewGuid() + ".png");
+string music = Path.Combine(Path.GetTempPath(), "openkogama-contract-" + Guid.NewGuid());
 string accounts = Path.Combine(Path.GetTempPath(), "openkogama-contract-" + Guid.NewGuid() + ".db");
 try
 {
@@ -177,6 +178,41 @@ try
     Check(Told(toldRegama.Parameters, "url") is RebuiltForest && Told(toldRegama.Parameters, "name") is "Forest" && Told(fromRegamaClient.Parameters, "url") is Forest
         && RegamaTranslator.ForClient(new OpenKogama.World.Snapshot([], [new() { Data = [("url", OpenKogama.World.PackedType.String, Forest)] }], [], [])).Objects[0].Data[0].Value is RebuiltForest,
         "a world keeps the usual name of a sound while regama's client sees that of its own file");
+    PlayerSounds.Load(music);
+    using (var photon = new OpenKogama.Photon.PhotonServer(0))
+    {
+        var answers = new List<byte[]>();
+        var musician = (OpenKogama.Photon.PhotonPeer)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(OpenKogama.Photon.PhotonPeer));
+        typeof(OpenKogama.Photon.PhotonPeer).GetField("Sender", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(musician, (Action<byte[]>)answers.Add);
+        var studio = new Session(new OpenKogama.World.GameWorld(), 7);
+        Player author = studio.Add(musician, buildAvatar: false);
+        author.UploadsSounds = true;
+        var uploads = new OpenKogama.Handlers.Operations.UploadSound(studio, new OpenKogama.Handlers.Operations.DBQuery(OpenKogama.Kogama.OperationCode.GetItemCategories, OpenKogama.Kogama.DBQueryType.RequestItemCategories));
+        short Upload(string name, byte[] data)
+        {
+            answers.Clear();
+            uploads.Handle(musician, new OpenKogama.Photon.OperationRequest { OperationCode = 87, Parameters = { [0] = name, [1] = data, [2] = 5, [3] = true } });
+            return System.Buffers.Binary.BinaryPrimitives.ReadInt16BigEndian(answers.Single().AsSpan(3));
+        }
+        byte[] song = [.. "ID3"u8, .. new byte[3000]];
+        Check(Upload("C:\\music\\My song.mp3", song) == 0 && PlayerSounds.Listed(author, null).Single() is { Name: "My song", Category: 10, Type: 1 } heard
+            && api.Stream(Get("/" + heard.Path)) is { ContentType: "audio/mpeg", Path: string stored } && File.ReadAllBytes(stored).SequenceEqual(song),
+            "music that a player of regama sends is kept, listed for that player and served at the address that the client asks for");
+        Check(Upload("song.mp3", "MZ not a song"u8.ToArray()) == -1 && Upload("song.exe", song) == -1 && Upload("song.mp3", new byte[6 << 20]) == -1 && PlayerSounds.Listed(author, null).Count() == 1,
+            "a file that is no music or too large is refused");
+        PlayerSounds.Load(music);
+        Check(PlayerSounds.Listed(author, null).Count() == 1 && api.Stream(Get("/generated/audio/../sounds.json")) is null, "music is still there after a restart and nothing else in its folder is served");
+        for (int i = 0; i < 19; i++) Upload("more.mp3", song);
+        Check(Upload("one too many.mp3", song) == -1 && PlayerSounds.Listed(author, null).Select(sound => sound.Id).Distinct().Count() == 20, "a player keeps at most 20 sounds");
+        author.UploadsSounds = false;
+        Check(!PlayerSounds.Listed(author, null).Any(), "older clients do not hear of a kind of sound that they do not know");
+        answers.Clear();
+        uploads.Handle(musician, new OpenKogama.Photon.OperationRequest { OperationCode = 87 });
+        Check(answers.Count == 1, "asking for the item categories still works");
+        PlayerSounds.On = false;
+        Check(Upload("song.mp3", song) == -1, "a server can refuse music");
+        PlayerSounds.On = true;
+    }
     var planks = new OpenKogama.World.Prototype(1, 1f, 0, CubeModel.SingleCube(59));
     byte[] exported = JsonSerializer.SerializeToUtf8Bytes(new { name = "planks", playBuffer = OpenKogama.World.WorldSerializer.Write(new OpenKogama.World.Snapshot([planks], [], [], []), runtime: false) });
     Check(OpenKogama.World.RegamaFile.Read(exported, OpenKogama.World.RegamaFile.Model) is (_, { Prototypes: [var imported] })
@@ -437,6 +473,7 @@ try
 }
 finally
 {
+    if (Directory.Exists(music)) Directory.Delete(music, recursive: true);
     File.Delete(image);
     Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
     File.Delete(accounts);

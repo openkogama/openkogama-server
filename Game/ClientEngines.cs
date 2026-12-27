@@ -7,6 +7,7 @@ public static class ClientEngines
     static readonly ConcurrentDictionary<int, string> Launched = new();
     static readonly ConcurrentDictionary<int, string> Releases = new();
     static readonly Version FirstWithTintBox = new(0, 0, 13);
+    static readonly Version FirstWithUploads = new(0, 0, 16);
 
     public static void Remember(int profile, string? unity, string? regama = null)
     {
@@ -18,7 +19,11 @@ public static class ClientEngines
 
     public static string? Of(int profile) => Launched.GetValueOrDefault(profile);
 
-    public static bool RecentRegama(int profile) => Version.TryParse(Releases.GetValueOrDefault(profile), out Version? release) && release >= FirstWithTintBox;
+    public static bool RecentRegama(int profile) => Since(profile, FirstWithTintBox);
+
+    public static bool UploadsSounds(int profile) => Since(profile, FirstWithUploads);
+
+    static bool Since(int profile, Version first) => Version.TryParse(Releases.GetValueOrDefault(profile), out Version? release) && release >= first;
 
     public static bool Regama(string? build, string? unity) =>
         Version.TryParse(build, out Version? client) && client.Major == 1 && client.Minor == 25

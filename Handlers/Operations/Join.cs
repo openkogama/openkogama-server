@@ -59,6 +59,7 @@ public sealed class Join(Session session) : IOperationHandler
             player.Nickname = session.Players.Any(other => other != player && other.Username == nickname) ? $"{nickname} {player.Actor}" : nickname;
         player.Unity = ClientEngines.Of(player.ProfileId);
         player.RecentRegama = ClientEngines.RecentRegama(player.ProfileId);
+        player.UploadsSounds = ClientEngines.UploadsSounds(player.ProfileId);
         if (player.Regama) peer.Translator ??= new RegamaTranslator();
         if (Bans.Holds(player))
         {

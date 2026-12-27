@@ -33,6 +33,7 @@ public sealed class ServerInfo
     public bool PlayerSettings { get; init; } = true;
     public bool PlayerAvatars { get; init; } = true;
     public bool PlayerInventory { get; init; } = true;
+    public bool? PlayerSounds { get; init; }
     public bool AntiCheatCrash { get; init; } = true;
     public bool AntiCheatSpam { get; init; } = true;
     public bool AntiCheatSpoof { get; init; } = true;

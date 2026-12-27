@@ -21,6 +21,7 @@ public sealed class Player(PhotonPeer peer, int actor, int avatarId)
     public string? Unity { get; set; }
     public bool Regama => ClientEngines.Regama(Build, Unity);
     public bool RecentRegama { get; set; }
+    public bool UploadsSounds { get; set; }
     public IReadOnlyList<Item> RegamaItems => Regama ? Items.ForRegama(RecentRegama) : [];
     public bool Browser => peer.IsWebSocket && !Reauths.Desktop(Token);
 

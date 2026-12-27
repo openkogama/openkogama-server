@@ -21,7 +21,7 @@ public sealed class OperationRouter
         Register(new GetDBTimeTicks());
         Register(new RequestMaterials(session));
         Register(new DBQuery());
-        Register(new DBQuery(Kogama.OperationCode.GetItemCategories, Kogama.DBQueryType.RequestItemCategories));
+        Register(new UploadSound(session, new DBQuery(Kogama.OperationCode.GetItemCategories, Kogama.DBQueryType.RequestItemCategories)));
         Register(new DBQuery(Kogama.OperationCode.GetPlanetOwnershipTypes, Kogama.DBQueryType.RequestPlanetOwnershipTypes));
         Register(new LargeDBQuery());
         Register(new LargeDBQuery(Kogama.OperationCode.LargeDBQueryInventory));

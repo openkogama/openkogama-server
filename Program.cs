@@ -72,6 +72,8 @@ Stores.Images = new SqliteImageStore(database);
 Stores.Market = new SqliteMarketStore(database);
 Session.EnsureDefaultWorld();
 Session.KeepPlayChanges = serverInfo.KeepPlayChanges;
+PlayerSounds.Load("player-sounds");
+PlayerSounds.On = serverInfo.PlayerSounds ?? !serverInfo.Public;
 AntiCheat.Crash = serverInfo.AntiCheatCrash;
 AntiCheat.Spam = serverInfo.AntiCheatSpam;
 AntiCheat.Spoof = serverInfo.AntiCheatSpoof;

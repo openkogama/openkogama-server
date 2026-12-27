@@ -15,7 +15,7 @@ public sealed class RequestStreamingAssetInventory(Session session) : IOperation
         PhotonDictionary inventory = PhotonDictionary.Untyped();
         request.Parameters.TryGetValue((byte)ParameterKey.StreamingAssetTypeIDs, out object? types);
         Player? player = session.For(peer);
-        foreach (StreamingAsset asset in ClientContent.Streaming(peer, player).OfTypes(types).Concat(Content.CustomContent.Listed(peer, player, types)))
+        foreach (StreamingAsset asset in ClientContent.Streaming(peer, player).OfTypes(types).Concat(Content.CustomContent.Listed(peer, player, types)).Concat(PlayerSounds.Listed(player, types)))
         {
             PhotonDictionary entry = PhotonDictionary.Untyped();
             entry.Add((byte)DBQueryKey.StreamingAssetID, asset.Id);

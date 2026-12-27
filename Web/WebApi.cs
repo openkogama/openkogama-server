@@ -60,6 +60,8 @@ public sealed class WebApi
     public Download? Stream(ApiRequest request)
     {
         string path = Regex.Replace(request.Path, "/{2,}", "/");
+        if (request.Method is "GET" or "HEAD" && PlayerSounds.FileAt(path) is string sound)
+            return new Download(Path.GetFullPath(sound), null, new FileInfo(sound).Length, sound.EndsWith(".ogg", StringComparison.Ordinal) ? "audio/ogg" : "audio/mpeg");
         if (request.Method is not ("GET" or "HEAD") || !path.StartsWith("/api/scripts/") || Reauths.TokenOf(request.Query["key"]) is null) return null;
         string id = path["/api/scripts/".Length..];
         bool video = id.EndsWith(".mp4", StringComparison.Ordinal);
