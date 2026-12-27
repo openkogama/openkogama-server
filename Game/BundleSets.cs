@@ -58,7 +58,8 @@ public static class BundleSets
         string? unity = client.Contains('@') ? client[(client.IndexOf('@') + 1)..] : null;
         if (Kogama.Protocols.ProtocolTable.Resolve(build) is string table && Kogama.Protocols.ProtocolTable.IsLegacy(table)) return ["2015"];
         string? engine = ClientEngines.Engine(unity);
-        return [.. new[] { For(build, unity) ?? "2015" }
+        IEnumerable<string> rebuilt = ClientEngines.Regama(build, unity) ? [Regama] : [];
+        return [.. rebuilt.Append(For(build, unity) ?? "2015")
             .Concat(Loaded.Ranges.Where(range => range.From.StartsWith(build + ".") && (engine is null || EngineOf(range.Set) == engine)).Select(range => range.Set))
             .Distinct()];
     }

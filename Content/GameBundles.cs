@@ -1,4 +1,5 @@
 using System.Text.Json;
+using OpenKogama.Game;
 
 namespace OpenKogama.Content;
 
@@ -36,7 +37,7 @@ public static class GameBundles
         string folder = Path.Combine(AppContext.BaseDirectory, "data", "streaming", "manifests");
         if (!Directory.Exists(folder)) return [];
         var paths = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (string manifest in Directory.EnumerateFiles(folder, "*.json"))
+        foreach (string manifest in Directory.EnumerateFiles(folder, "*.json").Where(file => Path.GetFileNameWithoutExtension(file) != BundleSets.Regama))
         {
             using JsonDocument document = JsonDocument.Parse(File.ReadAllText(manifest));
             if (!document.RootElement.TryGetProperty("files", out JsonElement files)) continue;

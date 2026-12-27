@@ -155,6 +155,13 @@ try
     Check(StreamingAssets.Regama.Assets is { Count: 60 } rebuilt && rebuilt.All(asset => asset.Path.EndsWith("-u6.unity3d") && BundleSets.FromRegama(asset.Path) == StreamingAssets.For("2015").Assets.Find(known => known.Id == asset.Id)?.Path)
         && BundleSets.Url("1.25.12.280", false, "6000.4.10f1", "http://a").TrimEnd('/') == "http://a/bundles-regama",
         "regama's client gets the hats and sounds that exist for its engine, from a folder of their own");
+    Check(BundleSets.Installed("1.25.12.280@6000.4.10f1") is ["regama", "2015"] && BundleSets.Installed("1.25.12.280@5.1.1f1") is ["2015"]
+        && File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "data", "streaming", "manifests", "regama.json")) is string listed
+        && StreamingAssets.Regama.Assets.All(asset => listed.Contains($"\"{BundleSets.RegamaFile(asset.Path)}\":")),
+        "what is downloaded before a game offline has the hats and sounds of regama's client");
+    Check(StreamingAssets.Regama.Assets.All(asset => Of(new OpenKogama.World.WorldObject { Data = (List<(string, OpenKogama.World.PackedType, object)>)Accessories.Entry(asset, 1, 0f, 1f).Value }, "4") is string worn
+            && worn == BundleSets.FromRegama(asset.Path)),
+        "a hat put on in regama's client is kept under the name that every client knows");
     var speaker = new OpenKogama.World.WorldObject { Id = 1, ParentId = -1, Type = OpenKogama.World.WorldObjectType.SoundEmitter,
         Data = [("url", OpenKogama.World.PackedType.String, "ambientAudio/nature/kgm_amb_forest.unity3d")] };
     byte[] speakers = JsonSerializer.SerializeToUtf8Bytes(new { name = "speaker", playBuffer = OpenKogama.World.WorldSerializer.Write(new OpenKogama.World.Snapshot([], [speaker], [], []), runtime: false) });

@@ -48,7 +48,7 @@ public static class Accessories
             ("1", PackedType.Int32, asset.Id),
             ("2", PackedType.Int32, slot),
             ("3", PackedType.Single, offset),
-            ("4", PackedType.String, asset.Path),
+            ("4", PackedType.String, BundleSets.FromRegama(asset.Path)),
             ("5", PackedType.Int64, DateTime.Now.Ticks),
             ("6", PackedType.Int32, 0),
             ("7", PackedType.Single, scale),
