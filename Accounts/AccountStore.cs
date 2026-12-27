@@ -45,6 +45,15 @@ public sealed class AccountStore
                 attempts INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (email, purpose)
             );
+            CREATE TABLE IF NOT EXISTS name_reports (
+                kind TEXT NOT NULL,
+                sha TEXT NOT NULL,
+                name TEXT NOT NULL,
+                reports INTEGER NOT NULL DEFAULT 1,
+                first INTEGER NOT NULL,
+                last INTEGER NOT NULL,
+                PRIMARY KEY (kind, sha, name)
+            );
             """);
         if (EmailRequired()) Execute("""
             BEGIN;
@@ -109,6 +118,10 @@ public sealed class AccountStore
     public void SetPassword(long id, string hash) => Execute("UPDATE accounts SET password = $hash, verified = 1 WHERE id = $id", ("$id", id), ("$hash", hash));
     public void LinkGoogle(long id, string subject) => Execute("UPDATE accounts SET google = $google, verified = 1 WHERE id = $id", ("$id", id), ("$google", subject));
     public void DropUnverified(TimeSpan age) => Execute("DELETE FROM accounts WHERE verified = 0 AND created < $before", ("$before", Now() - (long)age.TotalSeconds));
+    public void ReportName(string kind, string sha, string name) => Execute("""
+        INSERT INTO name_reports (kind, sha, name, first, last) VALUES ($kind, $sha, $name, $now, $now)
+        ON CONFLICT (kind, sha, name) DO UPDATE SET reports = reports + 1, last = excluded.last
+        """, ("$kind", kind), ("$sha", sha), ("$name", name), ("$now", Now()));
     public void AcceptTerms(long id) => Execute("UPDATE accounts SET terms = $now WHERE id = $id", ("$id", id), ("$now", Now()));
 
     public void Delete(long id, string? email, string purpose) => Transaction("""

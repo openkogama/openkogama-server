@@ -180,9 +180,20 @@ public sealed partial class AccountService(AccountStore store, ECDsa key, Func<s
         ("POST", "/email/confirm") => await ConfirmEmailAsync(body, source),
         ("POST", "/launcher/code") => HandOff(body),
         ("POST", "/launcher/token") => TakeOver(body, source),
+        ("POST", "/names/report") => ReportName(body, source),
         ("POST", "/maps/batch") => await MapBatchAsync(body, source),
         _ => Error(404, "not found"),
     };
+
+    Reply ReportName(JsonObject? body, string source)
+    {
+        if (!Allow("name " + source, 60, Hour)) return TooMany();
+        if (Text(body, "kind") is not ("models" or "avatars" or "items") || Text(body, "sha") is not { Length: 64 } sha || !sha.All(char.IsAsciiHexDigitLower)
+            || Text(body, "name")?.Trim() is not { Length: > 0 and <= 200 } name)
+            return Error(400, "bad request");
+        if (Allow($"name {sha} {source}", 1, TimeSpan.FromDays(1))) store.ReportName(Text(body, "kind")!, sha, name);
+        return new Reply(200, new JsonObject());
+    }
 
     async Task<Reply> RegisterAsync(JsonObject? body, string source)
     {
