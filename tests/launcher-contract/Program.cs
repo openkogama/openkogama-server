@@ -124,10 +124,10 @@ try
         "a windows game that joins through websockets is told apart from one in a browser");
     Check(ClientEngines.Regama("1.25.12.280", "6000.4.10f1") && !ClientEngines.Regama("1.25.12.280", "5.1.1f1")
         && !ClientEngines.Regama("3.5.25", "6000.2.7f2") && !ClientEngines.Regama("1.25.12.280", null), "regama's new client is told apart from kogama");
-    Check(ClientContent.Regama(true).Select(material => (int)RegamaTranslator.ToClient((byte)material.Id)).SequenceEqual(Enumerable.Range(0, 61)),
-        "regama's client gets its own 61 materials, which it numbers by their order");
-    Check(Enumerable.Range(0, 61).All(material => RegamaTranslator.ToClient(RegamaTranslator.FromClient((byte)material)) == material)
-        && Enumerable.Range(59, 12).All(material => RegamaTranslator.ToClient((byte)material) < 61), "every material of a world has one that regama can draw");
+    Check(ClientContent.Regama(true, true).Select(material => (int)RegamaTranslator.ToClient((byte)material.Id)).SequenceEqual(Enumerable.Range(0, 63)),
+        "regama's client gets its own 63 materials, which it numbers by their order");
+    Check(Enumerable.Range(0, 63).All(material => RegamaTranslator.ToClient(RegamaTranslator.FromClient((byte)material)) == material)
+        && Enumerable.Range(59, 14).All(material => RegamaTranslator.ToClient((byte)material) < 63), "every material of a world has one that regama can draw");
     var regamaEdit = new List<byte>();
     CubeModel.AppendDeleted(regamaEdit, 1, 1, 1);
     CubeModel.AppendAdded(regamaEdit, 2, 0, 0, 60);
@@ -135,8 +135,12 @@ try
     var regamaCubes = CubeModel.Changes(CubeModel.WithMaterials([.. regamaEdit], RegamaTranslator.FromClient));
     Check(regamaCubes is [{ Cube: null }, { X: 2, Cube: { } one }, { X: 3, Cube: { } six }] && CubeModel.Materials(one).SequenceEqual(new byte[] { 70 })
         && CubeModel.Materials(six).SequenceEqual(new byte[] { 69, 1, 2, 3, 4, 70 }), "cubes that regama places keep their material in the world");
-    Check(ClientContent.Regama(true).Any(material => material.Path.EndsWith("func_lava02")) && !ClientContent.Regama(false).Any(material => material.Path.EndsWith("func_lava02")),
+    Check(ClientContent.Regama(true, true).Any(material => material.Path.EndsWith("func_lava02")) && !ClientContent.Regama(false, false).Any(material => material.Path.EndsWith("func_lava02")),
         "a regama release without the texture of instant death gets another one");
+    Check(ClientContent.Regama(true, true).Count(material => material.Path is "Cube/Materials/GoldTexture" or "Cube/Materials/PavementTexture") == 2
+        && ClientContent.Regama(true, false).Select(material => material.Id).SequenceEqual(ClientContent.Regama(true, true).Select(material => material.Id))
+        && !ClientContent.Regama(true, false).Any(material => material.Path is "Cube/Materials/GoldTexture" or "Cube/Materials/PavementTexture"),
+        "regama's cobblestone and green pavement reach the releases that have them, older ones get another texture");
     Check(Items.Regama.Items.Count > 0 && Items.ForRegama(false).All(item => Items.SupportedBy(item, "1.25.12.280")) && Items.Regama.Items.All(item => Items.Catalog.Find(item.Id) is null),
         "regama's own items are known to its client and have numbers of their own");
     OpenKogama.World.WorldObject Tint(params (string Key, OpenKogama.World.PackedType Type, object Value)[] data)

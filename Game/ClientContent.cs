@@ -31,8 +31,14 @@ public static class ClientContent
             : materials;
     }
 
-    public static IEnumerable<Material> Regama(bool recent) =>
-        Game.Materials.For("2015").Concat(Game.Materials.For("regama").Select(material => recent || material.Modifier != InstantDeath ? material : material.AsLava()));
+    // Releases of Regama without a texture get the closest one they have.
+    static readonly Dictionary<int, string> OlderStones = new() { [71] = "Cube/Materials/Pavement00", [72] = "Cube/Materials/Pavement02" };
+
+    public static IEnumerable<Material> Regama(bool recent, bool stones) =>
+        Game.Materials.For("2015").Concat(Game.Materials.For("regama").Select(material =>
+            !recent && material.Modifier == InstantDeath ? material.AsLava()
+            : !stones && OlderStones.TryGetValue(material.Id, out string? older) ? material.WithPath(older)
+            : material));
 
     static ProtocolTable.ContentRule? Rule(PhotonPeer peer) => (peer.Translator as LegacyTranslator)?.Content;
 }

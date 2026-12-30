@@ -60,6 +60,7 @@ public sealed class Join(Session session) : IOperationHandler
         player.Unity = ClientEngines.Of(player.ProfileId);
         player.RecentRegama = ClientEngines.RecentRegama(player.ProfileId);
         player.UploadsSounds = ClientEngines.UploadsSounds(player.ProfileId);
+        player.DrawsStones = ClientEngines.DrawsStones(player.ProfileId);
         if (player.Regama) peer.Translator ??= new RegamaTranslator();
         if (Bans.Holds(player))
         {

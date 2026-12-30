@@ -34,5 +34,41 @@
       0.0,
       0.0
     ]
+  },
+  {
+    "id": 71,
+    "name": "Ancient Cobblestone",
+    "description": "A shiny gold building material.",
+    "path": "Cube/Materials/GoldTexture",
+    "sound": 0,
+    "modifier": 0,
+    "animation": "",
+    "priceGold": 0,
+    "priceSilver": 0,
+    "physical": [
+      0.4300000071525574,
+      0.0,
+      1.0,
+      20.0,
+      0.0
+    ]
+  },
+  {
+    "id": 72,
+    "name": "Green Pavement",
+    "description": "A realistic building material, that looks like pavement.",
+    "path": "Cube/Materials/PavementTexture",
+    "sound": 0,
+    "modifier": 0,
+    "animation": "",
+    "priceGold": 0,
+    "priceSilver": 0,
+    "physical": [
+      0.4300000071525574,
+      0.0,
+      1.0,
+      20.0,
+      0.0
+    ]
   }
 ]

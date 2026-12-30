@@ -7,7 +7,7 @@ namespace OpenKogama.Game;
 // Regama numbers its own materials from 59 on, where worlds keep the ones of newer KoGaMa, and has other files of hats and sounds.
 public sealed class RegamaTranslator : IMessageTranslator
 {
-    const byte FirstOwn = 59, OwnCount = 2, Shift = 10;
+    const byte FirstOwn = 59, OwnCount = 4, Shift = 10;
     const string MaterialKey = "material";
 
     static readonly Dictionary<byte, byte> Lookalikes = new()
