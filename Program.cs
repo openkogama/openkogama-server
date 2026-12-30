@@ -233,7 +233,7 @@ var api = new WebApi
     Sessions = host.Sessions,
     Ready = ready.Task,
 };
-var web = new HttpServer($"http://{serverInfo.ListenHost}:{serverInfo.HttpPort}/", api) { Feed = new OpenKogama.Feed.FeedServer(server, host, api) };
+var web = new HttpServer($"http://{serverInfo.ListenHost}:{serverInfo.HttpPort}/", api) { Players = server, Feed = new OpenKogama.Feed.FeedServer(server, host, api) };
 try
 {
     web.Start();

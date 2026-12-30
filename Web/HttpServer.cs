@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.WebSockets;
 using OpenKogama.P2p;
+using OpenKogama.Photon;
 
 namespace OpenKogama.Web;
 
@@ -9,6 +10,7 @@ public sealed class HttpServer(string prefix, WebApi api)
     const long MaxRemoteBody = 16 * 1024 * 1024;
     const int MaxRequests = 256;
     const int MaxPerClient = 16;
+    const int MaxSockets = 1024;
     static readonly TimeSpan BodyTime = TimeSpan.FromMinutes(1);
     static readonly TimeSpan SendTime = TimeSpan.FromMinutes(5);
 
@@ -16,6 +18,9 @@ public sealed class HttpServer(string prefix, WebApi api)
     readonly SemaphoreSlim _gate = new(1, 1);
     readonly Dictionary<string, int> _clients = [];
     int _requests;
+    int _sockets;
+
+    public PhotonServer? Players { get; init; }
 
     public Feed.FeedServer? Feed { get; init; }
 
@@ -53,7 +58,8 @@ public sealed class HttpServer(string prefix, WebApi api)
         string path = context.Request.Url?.AbsolutePath ?? "/";
         try
         {
-            await ServeAsync(path, context);
+            if (path == GameSocket.Path && context.Request.IsWebSocketRequest) Play(context);
+            else await ServeAsync(path, context);
         }
         catch (Exception error)
         {
@@ -67,6 +73,50 @@ public sealed class HttpServer(string prefix, WebApi api)
             {
             }
         }
+    }
+
+    void Play(HttpListenerContext context)
+    {
+        IPAddress remote = Game.Access.Plain(context.Request.RemoteEndPoint.Address);
+        bool tunneled = Tunnel.Carries(remote);
+        IPAddress? forwarded = Forwarded(context.Request, remote, tunneled);
+        bool unknown = forwarded is null && IPAddress.IsLoopback(remote) && api.ServerInfo.Shared;
+        if (Players is null || tunneled || unknown || !api.Ready.IsCompleted)
+        {
+            context.Response.StatusCode = 503;
+            context.Response.Close();
+            return;
+        }
+        string client = "game " + (forwarded ?? remote);
+        if (!Enter(client))
+        {
+            context.Response.Abort();
+            return;
+        }
+        if (Interlocked.Increment(ref _sockets) > MaxSockets)
+        {
+            Interlocked.Decrement(ref _sockets);
+            Leave(client);
+            context.Response.Abort();
+            return;
+        }
+        var from = new IPEndPoint(forwarded ?? remote, context.Request.RemoteEndPoint.Port);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await GameSocket.ServeAsync(context, Players, from);
+            }
+            catch (Exception error)
+            {
+                Console.WriteLine($"http: {GameSocket.Path}: {error.Message}");
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _sockets);
+                Leave(client);
+            }
+        });
     }
 
     async Task ServeAsync(string path, HttpListenerContext context)

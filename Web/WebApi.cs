@@ -104,7 +104,7 @@ public sealed class WebApi
             int udp = ServerInfo.PhotonPort;
             if (request.Via is not null)
             {
-                features = [.. features.Where(feature => feature != "tcp")];
+                features = [.. features.Where(feature => feature is not ("tcp" or "websocket"))];
                 int colon = request.Via.LastIndexOf(':');
                 if (colon > 0 && int.TryParse(request.Via.AsSpan(colon + 1), out int viaPort) && viaPort > 0)
                     udp = viaPort;
@@ -201,9 +201,9 @@ public sealed class WebApi
                 PlayerPackages.Force(profile, forced);
             Console.WriteLine($"profile {profile}: joins world {world} in {mode.ToString().ToLowerInvariant()} mode");
             string[] patches = query["patches"]?.Split(',') ?? [];
-            return ApiResponse.Json(Issue(new Reauths.Origin(profile, nickname, query["client"], request.Via, query["transport"] == "ws", world, mode, Key: query["key"],
+            return ApiResponse.Json(Issue(new Reauths.Origin(profile, nickname, query["client"], request.Via, query["transport"] is "ws" or "web", world, mode, Key: query["key"],
                 Reloads: patches.Contains("world-switch"), Language: ClientLanguages.Clean(query["language"]), Tcp: patches.Contains("tcp"),
-                Themes: patches.Contains("themes") ? query["themes"] : null, Teleports: patches.Contains("teleport"), LowLatency: patches.Contains("low-latency"),
+                Themes: patches.Contains("themes") ? query["themes"] : null, Teleports: patches.Contains("teleport"), LowLatency: patches.Contains("low-latency"), Web: query["transport"] == "web" && request.Via is null,
                 Source: SessionTokens.SourceOf(request.From, request.Via is not null))));
         }
 
@@ -444,7 +444,8 @@ public sealed class WebApi
         issued["token"] = token;
         issued["reauthURL"] = $"{root}/session/reauth?token={token}";
         if (origin.Language is not null) issued["language"] = ClientLanguages.For(origin.Language, origin.Client);
-        if (origin.WebSocket) issued["serverIP"] = "ws://" + issued["serverIP"]?.GetValue<string>();
+        if (origin.Web) issued["serverIP"] = GameSocket.Address(root);
+        else if (origin.WebSocket) issued["serverIP"] = "ws://" + issued["serverIP"]?.GetValue<string>();
         else if (origin.Via is null && origin.Tcp && ServerInfo.TcpPort is int tcp && tcp != ServerInfo.PhotonPort && issued["serverIP"]?.GetValue<string>() is string address)
             issued["serverIP"] = address[..(address.LastIndexOf(':') is int colon and > 0 ? colon : address.Length)] + ":" + tcp;
         foreach ((string key, object? value) in overrides ?? new Dictionary<string, object?>())
