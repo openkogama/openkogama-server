@@ -218,7 +218,7 @@ var api = new WebApi
     Sessions = host.Sessions,
     Ready = ready.Task,
 };
-var web = new HttpServer($"http://{serverInfo.ListenHost}:{serverInfo.HttpPort}/", api);
+var web = new HttpServer($"http://{serverInfo.ListenHost}:{serverInfo.HttpPort}/", api) { Players = server };
 try
 {
     web.Start();

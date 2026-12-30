@@ -88,7 +88,7 @@ try
     Check(gated.Route(Get("/session", ("mode", "play"), ("client", "3.5.25"))).Status == 403, "session refuses versions outside clients");
     using (JsonDocument server = JsonDocument.Parse(api.Route(Get("/api/server")).Body))
         Check(server.RootElement.GetProperty("features").EnumerateArray().Select(feature => feature.GetString()).ToHashSet()
-            .SetEquals(["player", "player-deflate", "content", "tcp", "low-latency", "regama"]), "the server lists what newer launchers may use");
+            .SetEquals(["player", "player-deflate", "content", "tcp", "low-latency", "regama", "websocket"]), "the server lists what newer launchers may use");
     Check(api.Route(Get("/session", ("mode", "play"), ("ticket", "from-a-newer-launcher"), ("future", "1"))).Status == 200,
         "session ignores parameters it does not know, so newer launchers still get in");
     string issued = SessionTokens.Issue(4, " nightus ");
@@ -122,6 +122,10 @@ try
     string Launched(params (string Key, string Value)[] parameters) => Session(reauthing.Route(Get("/session", [("mode", "play"), ("world", "7"), .. parameters]))).GetProperty("token").GetString()!;
     Check(!Reauths.Desktop(Launched(("transport", "ws"))) && Reauths.Desktop(Launched(("transport", "ws"), ("platform", "windows"))),
         "a windows game that joins through websockets is told apart from one in a browser");
+    string Address(string transport) => Session(reauthing.Route(Get("/session", ("mode", "play"), ("world", "7"), ("transport", transport)))).GetProperty("serverIP").GetString()!;
+    Check(Address("web") == GameSocket.Address(SessionLocator.PublicUrl) && GameSocket.Address("https://play.example.org") == "wss://play.example.org:443/game"
+        && GameSocket.Address("http://127.0.0.1:8080/") == "ws://127.0.0.1:8080/game" && Address("ws") == "ws://127.0.0.1:5055",
+        "a browser plays through the address of the server, so a https page can join it");
     Check(ClientEngines.Regama("1.25.12.280", "6000.4.10f1") && !ClientEngines.Regama("1.25.12.280", "5.1.1f1")
         && !ClientEngines.Regama("3.5.25", "6000.2.7f2") && !ClientEngines.Regama("1.25.12.280", null), "regama's new client is told apart from kogama");
     Check(ClientContent.Regama(true).Select(material => (int)RegamaTranslator.ToClient((byte)material.Id)).SequenceEqual(Enumerable.Range(0, 61)),

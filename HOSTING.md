@@ -13,7 +13,7 @@ The rest of this guide is for a server that stays online for everyone.
 ## What you need
 
 - A PC or VPS that stays on. One CPU core and 1 GB of RAM is enough for a few players.
-- These ports open to the internet: TCP 80 and 443 for HTTPS, UDP and TCP 5055 for the game, and TCP 843 for the 2012 to 2014 web player builds. At home, forward them on your router. The game itself uses UDP; TCP 5055 is for players whose network or VPN blocks UDP (their launcher notices and switches the game to TCP) and for the game in a browser.
+- These ports open to the internet: TCP 80 and 443 for HTTPS, UDP and TCP 5055 for the game, and TCP 843 for the 2012 to 2014 web player builds. At home, forward them on your router. The game itself uses UDP; TCP 5055 is for players whose network or VPN blocks UDP (their launcher notices and switches the game to TCP). The game in a browser needs no port of its own, it goes through the HTTPS address.
 - An HTTPS address. Builds made with Unity 2022 or newer, such as 3.5.x, refuse plain HTTP to anything but localhost. Without a domain, `<your-ip-with-dashes>.sslip.io` (for example `203-0-113-7.sslip.io`) points at your IP and works with Caddy below.
 
 By default the server uses ports 8080, 5055, 843 to 845 and 8081 on its machine, the same as the launcher's own local server, so don't play local worlds in the launcher on that PC while it runs.
